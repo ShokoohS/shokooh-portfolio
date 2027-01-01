@@ -9,6 +9,8 @@ import (
 	chimw "github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
 
+	"github.com/shokoohs/shokooh-portfolio/backend/internal/identity/domain"
+	"github.com/shokoohs/shokooh-portfolio/backend/internal/identity/transport/identityhttp"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/platform/config"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/platform/httpx"
 )
@@ -17,12 +19,30 @@ type RouteMounter interface {
 	Routes() http.Handler
 }
 
+type ContentModules struct {
+	PublicProjects     http.Handler
+	PublicCategories   http.Handler
+	PublicTechnologies http.Handler
+	PublicExperiences  http.Handler
+	PublicSkills       http.Handler
+
+	AdminProjects        http.Handler
+	AdminTechnologies    http.Handler
+	AdminCategories      http.Handler
+	AdminExperiences     http.Handler
+	AdminSkillCategories http.Handler
+	AdminSkills          http.Handler
+}
+
 type Dependencies struct {
 	Config         *config.Config
 	Logger         *slog.Logger
 	Health         *httpx.Health
 	TrustedProxies *httpx.TrustedProxies
 	Identity       RouteMounter
+	Guard          *identityhttp.Guard
+	CSRF           *httpx.CSRF
+	Content        ContentModules
 }
 
 func NewRouter(deps Dependencies) http.Handler {
@@ -56,12 +76,50 @@ func NewRouter(deps Dependencies) http.Handler {
 		v1.NotFound(httpx.NotFound)
 		v1.MethodNotAllowed(httpx.MethodNotAllowed)
 
+		mountPublic(v1, deps.Content)
+
 		if deps.Identity != nil {
 			v1.Route("/admin", func(admin chi.Router) {
 				admin.Mount("/auth", deps.Identity.Routes())
+				mountAdmin(admin, deps)
 			})
 		}
 	})
 
 	return r
+}
+
+func mountPublic(v1 chi.Router, content ContentModules) {
+	mountIfPresent(v1, "/projects", content.PublicProjects)
+	mountIfPresent(v1, "/project-categories", content.PublicCategories)
+	mountIfPresent(v1, "/technologies", content.PublicTechnologies)
+	mountIfPresent(v1, "/experiences", content.PublicExperiences)
+	mountIfPresent(v1, "/skills", content.PublicSkills)
+}
+
+func mountAdmin(admin chi.Router, deps Dependencies) {
+	if deps.Guard == nil || deps.CSRF == nil {
+		return
+	}
+
+	admin.Group(func(protected chi.Router) {
+		protected.Use(httpx.NoStore)
+		protected.Use(deps.Guard.RequireSession)
+		protected.Use(deps.CSRF.Protect)
+		protected.Use(identityhttp.RequirePermission(domain.PermissionContentWrite))
+
+		mountIfPresent(protected, "/projects", deps.Content.AdminProjects)
+		mountIfPresent(protected, "/technologies", deps.Content.AdminTechnologies)
+		mountIfPresent(protected, "/project-categories", deps.Content.AdminCategories)
+		mountIfPresent(protected, "/experiences", deps.Content.AdminExperiences)
+		mountIfPresent(protected, "/skill-categories", deps.Content.AdminSkillCategories)
+		mountIfPresent(protected, "/skills", deps.Content.AdminSkills)
+	})
+}
+
+func mountIfPresent(router chi.Router, pattern string, handler http.Handler) {
+	if handler == nil {
+		return
+	}
+	router.Mount(pattern, handler)
 }

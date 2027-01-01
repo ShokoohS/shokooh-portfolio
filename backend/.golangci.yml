@@ -91,6 +91,11 @@ linters:
           - prealloc
           - unparam
 
+      - path: _test\.go
+        text: "ST1018"
+        linters:
+          - staticcheck
+
       - path: internal/platform/testsupport/
         linters:
           - bodyclose

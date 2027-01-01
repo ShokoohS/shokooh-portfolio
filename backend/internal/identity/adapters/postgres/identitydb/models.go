@@ -46,3 +46,148 @@ type AuditLog struct {
 	IpHash      []byte
 	CreatedAt   time.Time
 }
+
+type Experience struct {
+	ID           uuid.UUID
+	CompanyName  string
+	CompanyUrl   *string
+	Location     string
+	StartedOn    time.Time
+	EndedOn      *time.Time
+	DisplayOrder int32
+	IsVisible    bool
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+type ExperienceHighlight struct {
+	ID           uuid.UUID
+	ExperienceID uuid.UUID
+	Locale       string
+	Kind         string
+	Body         string
+	DisplayOrder int32
+}
+
+type ExperienceTechnology struct {
+	ExperienceID uuid.UUID
+	TechnologyID uuid.UUID
+	DisplayOrder int32
+}
+
+type ExperienceTranslation struct {
+	ExperienceID       uuid.UUID
+	Locale             string
+	JobTitle           string
+	CompanyDescription string
+	Summary            string
+}
+
+type Project struct {
+	ID            uuid.UUID
+	CategoryID    *uuid.UUID
+	IsFeatured    bool
+	DisplayOrder  int32
+	RepositoryUrl *string
+	LiveDemoUrl   *string
+	StartedOn     *time.Time
+	EndedOn       *time.Time
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+type ProjectCaseStudySection struct {
+	ID            uuid.UUID
+	TranslationID uuid.UUID
+	Kind          string
+	DisplayOrder  int32
+	Body          string
+}
+
+type ProjectCategory struct {
+	ID           uuid.UUID
+	Slug         string
+	DisplayOrder int32
+	IsVisible    bool
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+type ProjectCategoryTranslation struct {
+	CategoryID  uuid.UUID
+	Locale      string
+	Name        string
+	Description *string
+}
+
+type ProjectRelatedProject struct {
+	ProjectID        uuid.UUID
+	RelatedProjectID uuid.UUID
+	DisplayOrder     int32
+}
+
+type ProjectTechnology struct {
+	ProjectID    uuid.UUID
+	TechnologyID uuid.UUID
+	DisplayOrder int32
+}
+
+type ProjectTranslation struct {
+	ID             uuid.UUID
+	ProjectID      uuid.UUID
+	Locale         string
+	Slug           string
+	Title          string
+	Summary        string
+	SeoTitle       *string
+	SeoDescription *string
+	Status         string
+	PublishedAt    *time.Time
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+type Skill struct {
+	ID               uuid.UUID
+	CategoryID       uuid.UUID
+	TechnologyID     *uuid.UUID
+	ProficiencyLabel *string
+	DisplayOrder     int32
+	IsVisible        bool
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
+type SkillCategory struct {
+	ID           uuid.UUID
+	Slug         string
+	DisplayOrder int32
+	IsVisible    bool
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+type SkillCategoryTranslation struct {
+	CategoryID uuid.UUID
+	Locale     string
+	Name       string
+}
+
+type SkillTranslation struct {
+	SkillID     uuid.UUID
+	Locale      string
+	Name        string
+	Description string
+}
+
+type Technology struct {
+	ID           uuid.UUID
+	Slug         string
+	Name         string
+	IconKey      *string
+	UsageContext string
+	DisplayOrder int32
+	IsVisible    bool
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}

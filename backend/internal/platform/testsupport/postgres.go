@@ -5,11 +5,15 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/url"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/testcontainers/testcontainers-go"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
@@ -21,10 +25,16 @@ import (
 
 const containerStartTimeout = 3 * time.Minute
 
+const (
+	identityTables = "audit_logs, admin_sessions, admin_users"
+	contentTables  = "project_related_projects, project_technologies, project_case_study_sections, " +
+		"project_translations, projects, project_category_translations, project_categories, " +
+		"experience_technologies, experience_highlights, experience_translations, experiences, " +
+		"skill_translations, skills, skill_category_translations, skill_categories, technologies"
+)
+
 type sharedDatabase struct {
 	pool *pgxpool.Pool
-	dsn  string
-	stop func()
 	err  error
 }
 
@@ -34,6 +44,14 @@ var (
 )
 
 func Postgres(t *testing.T) *pgxpool.Pool {
+	return connect(t, identityTables)
+}
+
+func Content(t *testing.T) *pgxpool.Pool {
+	return connect(t, contentTables)
+}
+
+func connect(t *testing.T, tables string) *pgxpool.Pool {
 	t.Helper()
 
 	once.Do(func() { shared = startPostgres() })
@@ -42,7 +60,7 @@ func Postgres(t *testing.T) *pgxpool.Pool {
 		t.Skipf("postgres is unavailable for integration tests: %v", shared.err)
 	}
 
-	truncate(t, shared.pool)
+	truncateTables(t, shared.pool, tables)
 	return shared.pool
 }
 
@@ -50,8 +68,14 @@ func startPostgres() sharedDatabase {
 	ctx, cancel := context.WithTimeout(context.Background(), containerStartTimeout)
 	defer cancel()
 
-	dsn, stop, err := resolveDSN(ctx)
+	baseDSN, stop, err := resolveBaseDSN(ctx)
 	if err != nil {
+		return sharedDatabase{err: err}
+	}
+
+	dsn, err := createIsolatedDatabase(ctx, baseDSN)
+	if err != nil {
+		stop()
 		return sharedDatabase{err: err}
 	}
 
@@ -72,10 +96,31 @@ func startPostgres() sharedDatabase {
 		return sharedDatabase{err: fmt.Errorf("connect: %w", err)}
 	}
 
-	return sharedDatabase{pool: pool, dsn: dsn, stop: stop}
+	return sharedDatabase{pool: pool}
 }
 
-func resolveDSN(ctx context.Context) (dsn string, stop func(), err error) {
+func createIsolatedDatabase(ctx context.Context, baseDSN string) (string, error) {
+	name := "portfolio_test_" + strings.ReplaceAll(uuid.NewString()[:8], "-", "")
+
+	admin, err := pgx.Connect(ctx, baseDSN)
+	if err != nil {
+		return "", fmt.Errorf("connect to the maintenance database: %w", err)
+	}
+	defer func() { _ = admin.Close(ctx) }()
+
+	if _, err := admin.Exec(ctx, `CREATE DATABASE "`+name+`"`); err != nil {
+		return "", fmt.Errorf("create isolated test database: %w", err)
+	}
+
+	parsed, err := url.Parse(baseDSN)
+	if err != nil {
+		return "", fmt.Errorf("parse base dsn: %w", err)
+	}
+	parsed.Path = "/" + name
+	return parsed.String(), nil
+}
+
+func resolveBaseDSN(ctx context.Context) (dsn string, stop func(), err error) {
 	if configured := os.Getenv("TEST_DATABASE_URL"); configured != "" {
 		return configured, func() {}, nil
 	}
@@ -115,12 +160,10 @@ func terminator(container testcontainers.Container) func() {
 	}
 }
 
-func truncate(t *testing.T, pool *pgxpool.Pool) {
+func truncateTables(t *testing.T, pool *pgxpool.Pool, tables string) {
 	t.Helper()
 
-	_, err := pool.Exec(t.Context(),
-		"TRUNCATE audit_logs, admin_sessions, admin_users RESTART IDENTITY CASCADE")
-	if err != nil {
-		t.Fatalf("truncating identity tables failed: %v", err)
+	if _, err := pool.Exec(t.Context(), "TRUNCATE "+tables+" RESTART IDENTITY CASCADE"); err != nil {
+		t.Fatalf("truncating tables failed: %v", err)
 	}
 }

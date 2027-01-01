@@ -1,0 +1,16 @@
+DROP TABLE IF EXISTS skill_translations;
+DROP TABLE IF EXISTS skills;
+DROP TABLE IF EXISTS skill_category_translations;
+DROP TABLE IF EXISTS skill_categories;
+DROP TABLE IF EXISTS experience_technologies;
+DROP TABLE IF EXISTS experience_highlights;
+DROP TABLE IF EXISTS experience_translations;
+DROP TABLE IF EXISTS experiences;
+DROP TABLE IF EXISTS project_related_projects;
+DROP TABLE IF EXISTS project_technologies;
+DROP TABLE IF EXISTS project_case_study_sections;
+DROP TABLE IF EXISTS project_translations;
+DROP TABLE IF EXISTS projects;
+DROP TABLE IF EXISTS project_category_translations;
+DROP TABLE IF EXISTS project_categories;
+DROP TABLE IF EXISTS technologies;

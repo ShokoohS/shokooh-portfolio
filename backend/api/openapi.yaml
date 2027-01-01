@@ -1,0 +1,1148 @@
+openapi: 3.1.0
+
+info:
+  title: Shokooh Portfolio Platform API
+  version: 0.3.0
+  description: >
+    Public content API and administrative API for the portfolio platform.
+    Only endpoints that are implemented and covered by tests appear here;
+    planned endpoints are added in the milestone that builds them.
+
+
+    Administrative endpoints require the `sid` session cookie. Unsafe methods
+    additionally require the `X-CSRF-Token` header to match the `csrf` cookie.
+  license:
+    name: See the repository
+    url: https://github.com/ShokoohS/shokooh-portfolio
+
+servers:
+  - url: http://localhost:8080
+    description: Local development
+  - url: /
+    description: Same origin, behind the Next.js proxy
+
+tags:
+  - name: health
+  - name: auth
+  - name: projects
+  - name: experiences
+  - name: skills
+  - name: taxonomy
+
+security:
+  - sessionCookie: []
+
+paths:
+  /live:
+    get:
+      tags: [health]
+      summary: Liveness probe
+      security: []
+      responses:
+        "200":
+          description: The process is running
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthReport" }
+
+  /ready:
+    get:
+      tags: [health]
+      summary: Readiness probe
+      security: []
+      responses:
+        "200":
+          description: Ready, possibly degraded when an optional dependency is down
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthReport" }
+        "503":
+          description: A critical dependency is unavailable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthReport" }
+
+  /api/v1/projects:
+    get:
+      tags: [projects]
+      summary: List published projects for a locale
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Locale"
+        - name: category
+          in: query
+          schema: { type: string }
+        - name: tech
+          in: query
+          schema: { type: string }
+        - name: featured
+          in: query
+          schema: { type: boolean }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: A page of project summaries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/ProjectSummary" }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
+  /api/v1/projects/{slug}:
+    get:
+      tags: [projects]
+      summary: Read one published project as a case study
+      description: >
+        The slug is locale-specific and may contain non-ASCII characters, so
+        Persian slugs must be percent-encoded in the request path.
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: "#/components/parameters/Locale"
+      responses:
+        "200":
+          description: The case study
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/ProjectDetail" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
+  /api/v1/project-categories:
+    get:
+      tags: [taxonomy]
+      summary: List visible project categories
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Locale"
+      responses:
+        "200":
+          description: Categories
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Category" }
+
+  /api/v1/technologies:
+    get:
+      tags: [taxonomy]
+      summary: List visible technologies
+      description: >
+        `usage_context` separates technologies used professionally from those
+        used only to build this portfolio, and from those being learned. The
+        public site renders these groups separately and never merges them.
+      security: []
+      parameters:
+        - name: usage
+          in: query
+          schema:
+            type: string
+            enum: [professional, portfolio, learning]
+      responses:
+        "200":
+          description: Technologies
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Technology" }
+
+  /api/v1/experiences:
+    get:
+      tags: [experiences]
+      summary: List visible work experience for a locale
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Locale"
+      responses:
+        "200":
+          description: Experience timeline, most recent first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Experience" }
+
+  /api/v1/skills:
+    get:
+      tags: [skills]
+      summary: List visible skills grouped by category
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Locale"
+      responses:
+        "200":
+          description: Skill categories with their skills
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/SkillCategory" }
+
+  /api/v1/admin/auth/login:
+    post:
+      tags: [auth]
+      summary: Sign in and receive a session cookie
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, format: password }
+      responses:
+        "200":
+          description: >
+            Signed in. Sets an HttpOnly `sid` cookie and a readable `csrf`
+            cookie; the CSRF token must be echoed in `X-CSRF-Token` on every
+            unsafe request.
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      user: { $ref: "#/components/schemas/Principal" }
+                      csrf_token: { type: string }
+                      expires_at: { type: string, format: date-time }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/admin/auth/logout:
+    post:
+      tags: [auth]
+      summary: Revoke the current session
+      responses:
+        "204": { description: Signed out }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/CSRFFailed" }
+
+  /api/v1/admin/auth/me:
+    get:
+      tags: [auth]
+      summary: Describe the signed-in administrator
+      responses:
+        "200":
+          description: The current principal
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Principal" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/v1/admin/auth/password:
+    post:
+      tags: [auth]
+      summary: Change the current password and revoke every session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_password]
+              properties:
+                current_password: { type: string, format: password }
+                new_password: { type: string, format: password }
+      responses:
+        "204": { description: Password changed; every session was revoked }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/CSRFFailed" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
+  /api/v1/admin/projects:
+    get:
+      tags: [projects]
+      summary: List every project, including drafts
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: A page of projects
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AdminProject" }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [projects]
+      summary: Create a project with all of its translations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProjectWrite" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/AdminProject" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/CSRFFailed" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
+  /api/v1/admin/projects/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      tags: [projects]
+      summary: Read one project with every translation
+      responses:
+        "200":
+          description: The project
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/AdminProject" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [projects]
+      summary: Replace a project
+      description: >
+        A full replacement. Translations, case-study sections, technologies and
+        related projects are replaced by what the payload contains; a locale
+        omitted from the payload is deleted. `published_at` is stamped once on
+        first publication and never changes afterwards.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProjectWrite" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/AdminProject" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/CSRFFailed" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+    delete:
+      tags: [projects]
+      summary: Delete a project
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/CSRFFailed" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/admin/technologies:
+    get:
+      tags: [taxonomy]
+      summary: List every technology, including hidden ones
+      responses:
+        "200":
+          description: Technologies
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Technology" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [taxonomy]
+      summary: Create a technology
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TechnologyWrite" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Technology" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
+  /api/v1/admin/technologies/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    put:
+      tags: [taxonomy]
+      summary: Replace a technology
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TechnologyWrite" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Technology" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+    delete:
+      tags: [taxonomy]
+      summary: Delete a technology
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/admin/experiences:
+    get:
+      tags: [experiences]
+      summary: List every experience, including hidden ones
+      responses:
+        "200":
+          description: Experiences
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AdminExperience" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [experiences]
+      summary: Create an experience
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ExperienceWrite" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/AdminExperience" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
+  /api/v1/admin/experiences/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      tags: [experiences]
+      summary: Read one experience
+      responses:
+        "200":
+          description: The experience
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/AdminExperience" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [experiences]
+      summary: Replace an experience
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ExperienceWrite" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/AdminExperience" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+    delete:
+      tags: [experiences]
+      summary: Delete an experience
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/admin/skill-categories:
+    get:
+      tags: [skills]
+      summary: List skill categories
+      responses:
+        "200":
+          description: Categories
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AdminSkillCategory" }
+    post:
+      tags: [skills]
+      summary: Create a skill category
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SkillCategoryWrite" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/AdminSkillCategory" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
+  /api/v1/admin/skill-categories/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    put:
+      tags: [skills]
+      summary: Replace a skill category
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SkillCategoryWrite" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/AdminSkillCategory" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [skills]
+      summary: Delete a skill category and its skills
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/admin/skills:
+    get:
+      tags: [skills]
+      summary: List every skill
+      responses:
+        "200":
+          description: Skills
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AdminSkill" }
+    post:
+      tags: [skills]
+      summary: Create a skill
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SkillWrite" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/AdminSkill" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
+  /api/v1/admin/skills/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    put:
+      tags: [skills]
+      summary: Replace a skill
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SkillWrite" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/AdminSkill" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+    delete:
+      tags: [skills]
+      summary: Delete a skill
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: sid
+
+  parameters:
+    Locale:
+      name: locale
+      in: query
+      description: Defaults to `Accept-Language`, then to the configured default locale.
+      schema:
+        type: string
+        enum: [en, fa]
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    PerPage:
+      name: per_page
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 12 }
+    ID:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    BadRequest:
+      description: The request body is malformed or contains unknown fields
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Unauthorized:
+      description: No valid session
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    CSRFFailed:
+      description: The CSRF cookie and header do not agree, or the token is not valid
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NotFound:
+      description: No such resource
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Conflict:
+      description: A unique value is already taken
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    ValidationFailed:
+      description: One or more fields are invalid
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    RateLimited:
+      description: Too many attempts
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+
+  schemas:
+    Problem:
+      type: object
+      description: RFC 9457 problem details.
+      required: [type, title, status]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        traceId: { type: string }
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, code, message]
+            properties:
+              field: { type: string }
+              code: { type: string }
+              message: { type: string }
+
+    PageMeta:
+      type: object
+      required: [page, per_page, total, total_pages]
+      properties:
+        page: { type: integer }
+        per_page: { type: integer }
+        total: { type: integer, format: int64 }
+        total_pages: { type: integer }
+
+    HealthReport:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded, unavailable]
+        version: { type: string }
+        uptime_seconds: { type: integer, format: int64 }
+        components:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              status: { type: string, enum: [ok, degraded, down] }
+              error: { type: string }
+
+    Principal:
+      type: object
+      properties:
+        user_id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        display_name: { type: string }
+        role: { type: string }
+        permissions:
+          type: array
+          items: { type: string }
+
+    Technology:
+      type: object
+      required: [id, slug, name, usage_context]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        name: { type: string }
+        icon_key: { type: string }
+        usage_context:
+          type: string
+          enum: [professional, portfolio, learning]
+
+    TechnologyWrite:
+      type: object
+      required: [slug, name, usage_context]
+      properties:
+        slug: { type: string }
+        name: { type: string }
+        icon_key: { type: [string, "null"] }
+        usage_context:
+          type: string
+          enum: [professional, portfolio, learning]
+        display_order: { type: integer }
+        is_visible: { type: boolean }
+
+    Category:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        display_order: { type: integer }
+        is_visible: { type: boolean }
+        names:
+          type: object
+          additionalProperties: { type: string }
+        descriptions:
+          type: object
+          additionalProperties: { type: string }
+
+    CategoryRef:
+      type: object
+      properties:
+        slug: { type: string }
+        name: { type: string }
+
+    ProjectSummary:
+      type: object
+      required: [id, slug, title, summary, is_featured, technologies]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        title: { type: string }
+        summary: { type: string }
+        is_featured: { type: boolean }
+        repository_url: { type: string }
+        live_demo_url: { type: string }
+        started_on: { type: string, format: date-time }
+        ended_on: { type: string, format: date-time }
+        published_at: { type: string, format: date-time }
+        category: { $ref: "#/components/schemas/CategoryRef" }
+        technologies:
+          type: array
+          items: { $ref: "#/components/schemas/Technology" }
+
+    ProjectDetail:
+      allOf:
+        - $ref: "#/components/schemas/ProjectSummary"
+        - type: object
+          properties:
+            seo_title: { type: string }
+            seo_description: { type: string }
+            sections:
+              type: array
+              items: { $ref: "#/components/schemas/Section" }
+            related:
+              type: array
+              items:
+                type: object
+                properties:
+                  slug: { type: string }
+                  title: { type: string }
+                  summary: { type: string }
+
+    Section:
+      type: object
+      required: [kind, display_order, body]
+      properties:
+        kind: { $ref: "#/components/schemas/SectionKind" }
+        display_order: { type: integer }
+        body: { type: string }
+
+    SectionKind:
+      type: string
+      enum:
+        - overview
+        - problem
+        - context
+        - architecture
+        - domain_design
+        - decisions
+        - challenges
+        - implementation
+        - results
+
+    PublicationStatus:
+      type: string
+      enum: [draft, published, archived]
+
+    ProjectWrite:
+      type: object
+      required: [translations]
+      description: >
+        Publishing a translation requires a title, a summary and an overview
+        section in that locale. A locale may be published while another stays a
+        draft.
+      properties:
+        category_id: { type: [string, "null"], format: uuid }
+        is_featured: { type: boolean }
+        display_order: { type: integer, minimum: 0, maximum: 100000 }
+        repository_url: { type: [string, "null"] }
+        live_demo_url: { type: [string, "null"] }
+        started_on: { type: [string, "null"], format: date }
+        ended_on: { type: [string, "null"], format: date }
+        technology_ids:
+          type: array
+          items: { type: string, format: uuid }
+        related_project_ids:
+          type: array
+          items: { type: string, format: uuid }
+        translations:
+          type: object
+          propertyNames: { enum: [en, fa] }
+          additionalProperties:
+            type: object
+            required: [slug, title, status]
+            properties:
+              slug:
+                type: string
+                description: >
+                  Letters, digits and single hyphens. Persian letters and the
+                  zero-width non-joiner are allowed; spaces, punctuation and URL
+                  separators are not. Unique per locale.
+              title: { type: string, maxLength: 200 }
+              summary: { type: string, maxLength: 600 }
+              seo_title: { type: [string, "null"], maxLength: 70 }
+              seo_description: { type: [string, "null"], maxLength: 200 }
+              status: { $ref: "#/components/schemas/PublicationStatus" }
+              sections:
+                type: array
+                items: { $ref: "#/components/schemas/Section" }
+
+    AdminProject:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        category_id: { type: string, format: uuid }
+        is_featured: { type: boolean }
+        display_order: { type: integer }
+        repository_url: { type: string }
+        live_demo_url: { type: string }
+        started_on: { type: string, format: date-time }
+        ended_on: { type: string, format: date-time }
+        technology_ids:
+          type: array
+          items: { type: string, format: uuid }
+        related_project_ids:
+          type: array
+          items: { type: string, format: uuid }
+        translations:
+          type: array
+          items:
+            type: object
+            properties:
+              locale: { type: string, enum: [en, fa] }
+              slug: { type: string }
+              title: { type: string }
+              summary: { type: string }
+              seo_title: { type: string }
+              seo_description: { type: string }
+              status: { $ref: "#/components/schemas/PublicationStatus" }
+              published_at: { type: string, format: date-time }
+              sections:
+                type: array
+                items: { $ref: "#/components/schemas/Section" }
+
+    Experience:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        company_name: { type: string }
+        company_url: { type: string }
+        location: { type: string }
+        job_title: { type: string }
+        company_description: { type: string }
+        summary: { type: string }
+        started_on: { type: string, format: date-time }
+        ended_on: { type: string, format: date-time }
+        is_current: { type: boolean }
+        responsibilities:
+          type: array
+          items: { type: string }
+        achievements:
+          type: array
+          items: { type: string }
+        technologies:
+          type: array
+          items: { $ref: "#/components/schemas/Technology" }
+
+    ExperienceWrite:
+      type: object
+      required: [company_name, started_on, translations]
+      properties:
+        company_name: { type: string, maxLength: 160 }
+        company_url: { type: [string, "null"] }
+        location: { type: string }
+        started_on: { type: string, format: date }
+        ended_on:
+          type: [string, "null"]
+          format: date
+          description: Null means the role is current.
+        display_order: { type: integer }
+        is_visible: { type: boolean }
+        technology_ids:
+          type: array
+          items: { type: string, format: uuid }
+        translations:
+          type: object
+          propertyNames: { enum: [en, fa] }
+          additionalProperties:
+            type: object
+            required: [job_title]
+            properties:
+              job_title: { type: string }
+              company_description: { type: string }
+              summary: { type: string }
+              responsibilities:
+                type: array
+                items: { type: string }
+              achievements:
+                type: array
+                items: { type: string }
+
+    AdminExperience:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        company_name: { type: string }
+        company_url: { type: string }
+        location: { type: string }
+        started_on: { type: string, format: date-time }
+        ended_on: { type: string, format: date-time }
+        is_current: { type: boolean }
+        display_order: { type: integer }
+        is_visible: { type: boolean }
+        technology_ids:
+          type: array
+          items: { type: string, format: uuid }
+        translations:
+          type: array
+          items:
+            type: object
+            properties:
+              locale: { type: string, enum: [en, fa] }
+              job_title: { type: string }
+              company_description: { type: string }
+              summary: { type: string }
+              responsibilities:
+                type: array
+                items: { type: string }
+              achievements:
+                type: array
+                items: { type: string }
+
+    ProficiencyLabel:
+      type: string
+      description: >
+        A defensible label rather than a number. Arbitrary numeric skill ratings
+        are deliberately not modelled.
+      enum: [professional, working, exploring]
+
+    SkillCategory:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        name: { type: string }
+        skills:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              description: { type: string }
+              proficiency_label: { $ref: "#/components/schemas/ProficiencyLabel" }
+              technology_slug: { type: string }
+              technology_usage: { type: string }
+
+    SkillCategoryWrite:
+      type: object
+      required: [slug, translations]
+      properties:
+        slug: { type: string }
+        display_order: { type: integer }
+        is_visible: { type: boolean }
+        translations:
+          type: object
+          propertyNames: { enum: [en, fa] }
+          additionalProperties:
+            type: object
+            required: [name]
+            properties:
+              name: { type: string }
+
+    SkillWrite:
+      type: object
+      required: [category_id, translations]
+      properties:
+        category_id: { type: string, format: uuid }
+        technology_id: { type: [string, "null"], format: uuid }
+        proficiency_label:
+          oneOf:
+            - $ref: "#/components/schemas/ProficiencyLabel"
+            - type: "null"
+        display_order: { type: integer }
+        is_visible: { type: boolean }
+        translations:
+          type: object
+          propertyNames: { enum: [en, fa] }
+          additionalProperties:
+            type: object
+            required: [name]
+            properties:
+              name: { type: string }
+              description: { type: string }
+
+    AdminSkillCategory:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        display_order: { type: integer }
+        is_visible: { type: boolean }
+        translations:
+          type: array
+          items:
+            type: object
+            properties:
+              locale: { type: string, enum: [en, fa] }
+              name: { type: string }
+
+    AdminSkill:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        category_id: { type: string, format: uuid }
+        technology_id: { type: string, format: uuid }
+        proficiency_label: { $ref: "#/components/schemas/ProficiencyLabel" }
+        display_order: { type: integer }
+        is_visible: { type: boolean }
+        translations:
+          type: array
+          items:
+            type: object
+            properties:
+              locale: { type: string, enum: [en, fa] }
+              name: { type: string }
+              description: { type: string }

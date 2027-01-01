@@ -1,0 +1,9 @@
+extends:
+  - minimal
+
+rules:
+  struct: error
+  no-unresolved-refs: error
+  spec-strict-refs: error
+  operation-operationId: off
+  security-defined: error

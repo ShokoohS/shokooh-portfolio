@@ -1,5 +1,66 @@
 version: "2"
 
+overrides:
+  go:
+    overrides:
+      - db_type: citext
+        go_type: string
+      - db_type: citext
+        nullable: true
+        go_type:
+          type: string
+          pointer: true
+      - db_type: locale_code
+        go_type: string
+      - db_type: locale_code
+        nullable: true
+        go_type:
+          type: string
+          pointer: true
+      - db_type: slug
+        go_type: string
+      - db_type: slug
+        nullable: true
+        go_type:
+          type: string
+          pointer: true
+      - db_type: text
+        nullable: true
+        go_type:
+          type: string
+          pointer: true
+      - db_type: bool
+        nullable: true
+        go_type:
+          type: bool
+          pointer: true
+      - db_type: date
+        go_type: time.Time
+      - db_type: date
+        nullable: true
+        go_type:
+          type: time.Time
+          pointer: true
+      - db_type: timestamptz
+        go_type: time.Time
+      - db_type: timestamptz
+        nullable: true
+        go_type:
+          type: time.Time
+          pointer: true
+      - db_type: uuid
+        go_type:
+          import: github.com/google/uuid
+          package: uuid
+          type: UUID
+      - db_type: uuid
+        nullable: true
+        go_type:
+          import: github.com/google/uuid
+          package: uuid
+          type: UUID
+          pointer: true
+
 sql:
   - engine: postgresql
     schema: "migrations/*.up.sql"
@@ -13,35 +74,42 @@ sql:
         emit_prepared_queries: false
         emit_interface: true
         emit_json_tags: false
-        overrides:
-          - db_type: citext
-            go_type: string
-          - db_type: citext
-            nullable: true
-            go_type:
-              type: string
-              pointer: true
-          - db_type: text
-            nullable: true
-            go_type:
-              type: string
-              pointer: true
-          - db_type: uuid
-            go_type:
-              import: github.com/google/uuid
-              package: uuid
-              type: UUID
-          - db_type: uuid
-            nullable: true
-            go_type:
-              import: github.com/google/uuid
-              package: uuid
-              type: UUID
-              pointer: true
-          - db_type: timestamptz
-            go_type: time.Time
-          - db_type: timestamptz
-            nullable: true
-            go_type:
-              type: time.Time
-              pointer: true
+
+  - engine: postgresql
+    schema: "migrations/*.up.sql"
+    queries: "queries/project"
+    gen:
+      go:
+        package: projectdb
+        out: internal/project/adapters/postgres/projectdb
+        sql_package: pgx/v5
+        emit_empty_slices: true
+        emit_prepared_queries: false
+        emit_interface: true
+        emit_json_tags: false
+
+  - engine: postgresql
+    schema: "migrations/*.up.sql"
+    queries: "queries/experience"
+    gen:
+      go:
+        package: experiencedb
+        out: internal/experience/adapters/postgres/experiencedb
+        sql_package: pgx/v5
+        emit_empty_slices: true
+        emit_prepared_queries: false
+        emit_interface: true
+        emit_json_tags: false
+
+  - engine: postgresql
+    schema: "migrations/*.up.sql"
+    queries: "queries/skill"
+    gen:
+      go:
+        package: skilldb
+        out: internal/skill/adapters/postgres/skilldb
+        sql_package: pgx/v5
+        emit_empty_slices: true
+        emit_prepared_queries: false
+        emit_interface: true
+        emit_json_tags: false

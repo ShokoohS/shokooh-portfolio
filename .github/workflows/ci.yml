@@ -152,6 +152,38 @@ jobs:
           go run ./cmd/migrate up
           go run ./cmd/migrate version
 
+  contracts:
+    name: API contract
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate the OpenAPI description
+        working-directory: backend
+        run: npx --yes @redocly/cli@latest lint api/openapi.yaml
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: backend/go.sum
+
+      - name: Install sqlc
+        run: go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.32.0
+
+      - name: Verify generated database code matches the queries
+        working-directory: backend
+        run: |
+          sqlc generate
+          if ! git diff --quiet; then
+            echo "Generated code is out of date. Run 'sqlc generate' and commit the result."
+            git diff --stat
+            exit 1
+          fi
+
   frontend:
     name: Frontend
     runs-on: ubuntu-latest

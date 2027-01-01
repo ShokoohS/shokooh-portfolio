@@ -96,6 +96,7 @@ func TestDefaultLocaleMustBeSupported(t *testing.T) {
 
 func TestDSNIsBuiltFromPartsWhenDatabaseURLIsAbsent(t *testing.T) {
 	t.Setenv("APP_ENV", "development")
+	t.Setenv("DATABASE_URL", "")
 	t.Setenv("POSTGRES_HOST", "db")
 	t.Setenv("POSTGRES_PORT", "6000")
 	t.Setenv("POSTGRES_DB", "portfolio")
