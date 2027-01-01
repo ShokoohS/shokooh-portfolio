@@ -1,0 +1,43 @@
+# Environment / secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+!**/testdata/**/*.key
+
+# Go
+/backend/bin/
+/backend/tmp/
+*.exe
+*.test
+*.out
+coverage.*
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+.turbo/
+*.tsbuildinfo
+npm-debug.log*
+yarn-error.log*
+
+# Test / tooling output
+/playwright-report/
+/test-results/
+/blob-report/
+.playwright/
+
+# Local infrastructure state
+/infrastructure/compose/data/
+*.local.yaml
+!**/kustomization.yaml
+
+# Editors / OS
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.shared.json
+.idea/
+.DS_Store
+Thumbs.db
