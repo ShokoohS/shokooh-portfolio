@@ -29,6 +29,7 @@ docker compose up --build
 | PostgreSQL | localhost:5432 | credentials from `.env` |
 | Redis | localhost:6379 | optional; the API runs without it |
 | Mailpit | http://localhost:8025 | captures outbound mail in development |
+| Object storage | localhost:8333 | SeaweedFS, S3-compatible; credentials in `infrastructure/compose/seaweedfs-s3.json` |
 
 The browser never calls the API directly. `/api/*` requests to the frontend are proxied to the
 backend by a route handler at `frontend/src/app/api/[...path]/route.ts`, which reads
@@ -131,9 +132,25 @@ which means `X-Forwarded-For` is ignored entirely and the client address is the 
 only to the addresses of proxies you actually run, otherwise any caller can forge their own IP and
 defeat rate limiting.
 
+## Object storage
+
+The local S3 provider is **SeaweedFS**, not MinIO: MinIO's images cannot be pulled here from Docker
+Hub or quay.io, and Bitnami's mirror moved behind a subscription in 2025. See
+[ADR-0007](../adr/0007-object-storage.md) for the full reasoning and the alternatives tested.
+
+The application only knows the S3 API, so the provider is four environment variables. The bucket is
+created on startup when `S3_AUTO_CREATE_BUCKET=true`.
+
+Media is streamed by the API at `/api/v1/media/{id}` unless `S3_PUBLIC_BASE_URL` points at a bucket
+or CDN that is genuinely readable without credentials. The default keeps the bucket private and
+works everywhere.
+
+Storage tests are skipped unless `TEST_S3_ENDPOINT` is set:
+
+```bash
+TEST_S3_ENDPOINT=http://localhost:8333 go test ./internal/platform/storage/ ./internal/media/
+```
+
 ## Known gaps
 
-- **Object storage is not in the Compose stack yet.** MinIO's images cannot be pulled from Docker
-  Hub or quay.io from this environment (`pull access denied`), and Bitnami's mirror moved behind a
-  subscription in 2025. Garage is a verified, pullable S3-compatible substitute and will be wired
-  in during M4, when the media module first needs it. Nothing currently claims to store files.
+- Contact, search, settings, GitHub integration and analytics are M5.

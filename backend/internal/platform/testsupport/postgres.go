@@ -31,6 +31,9 @@ const (
 		"project_translations, projects, project_category_translations, project_categories, " +
 		"experience_technologies, experience_highlights, experience_translations, experiences, " +
 		"skill_translations, skills, skill_category_translations, skill_categories, technologies"
+	mediaTables = "project_media, resume_files, media_asset_translations, media_assets"
+	blogTables  = "blog_post_tags, blog_post_revisions, blog_post_translations, blog_posts, " +
+		"blog_tag_translations, blog_tags, blog_category_translations, blog_categories"
 )
 
 type sharedDatabase struct {
@@ -49,6 +52,14 @@ func Postgres(t *testing.T) *pgxpool.Pool {
 
 func Content(t *testing.T) *pgxpool.Pool {
 	return connect(t, contentTables)
+}
+
+func Media(t *testing.T) *pgxpool.Pool {
+	return connect(t, mediaTables)
+}
+
+func Blog(t *testing.T) *pgxpool.Pool {
+	return connect(t, blogTables)
 }
 
 func connect(t *testing.T, tables string) *pgxpool.Pool {

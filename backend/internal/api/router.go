@@ -25,6 +25,9 @@ type ContentModules struct {
 	PublicTechnologies http.Handler
 	PublicExperiences  http.Handler
 	PublicSkills       http.Handler
+	PublicResume       http.Handler
+	PublicBlog         http.Handler
+	PublicMedia        http.Handler
 
 	AdminProjects        http.Handler
 	AdminTechnologies    http.Handler
@@ -32,6 +35,11 @@ type ContentModules struct {
 	AdminExperiences     http.Handler
 	AdminSkillCategories http.Handler
 	AdminSkills          http.Handler
+	AdminMedia           http.Handler
+	AdminResume          http.Handler
+	AdminPosts           http.Handler
+	AdminBlogCategories  http.Handler
+	AdminBlogTags        http.Handler
 }
 
 type Dependencies struct {
@@ -95,6 +103,9 @@ func mountPublic(v1 chi.Router, content ContentModules) {
 	mountIfPresent(v1, "/technologies", content.PublicTechnologies)
 	mountIfPresent(v1, "/experiences", content.PublicExperiences)
 	mountIfPresent(v1, "/skills", content.PublicSkills)
+	mountIfPresent(v1, "/resume", content.PublicResume)
+	mountIfPresent(v1, "/blog", content.PublicBlog)
+	mountIfPresent(v1, "/media", content.PublicMedia)
 }
 
 func mountAdmin(admin chi.Router, deps Dependencies) {
@@ -114,6 +125,11 @@ func mountAdmin(admin chi.Router, deps Dependencies) {
 		mountIfPresent(protected, "/experiences", deps.Content.AdminExperiences)
 		mountIfPresent(protected, "/skill-categories", deps.Content.AdminSkillCategories)
 		mountIfPresent(protected, "/skills", deps.Content.AdminSkills)
+		mountIfPresent(protected, "/media", deps.Content.AdminMedia)
+		mountIfPresent(protected, "/resume", deps.Content.AdminResume)
+		mountIfPresent(protected, "/blog/posts", deps.Content.AdminPosts)
+		mountIfPresent(protected, "/blog/categories", deps.Content.AdminBlogCategories)
+		mountIfPresent(protected, "/blog/tags", deps.Content.AdminBlogTags)
 	})
 }
 

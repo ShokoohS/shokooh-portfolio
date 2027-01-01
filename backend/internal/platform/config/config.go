@@ -99,6 +99,7 @@ type Storage struct {
 	PublicBaseURL    string
 	UploadMaxBytes   int64
 	AllowedMIMETypes []string
+	AutoCreateBucket bool
 }
 
 type Email struct {
@@ -185,16 +186,17 @@ func Load() (*Config, error) {
 			TrustedProxies:    r.list("TRUSTED_PROXIES", nil),
 		},
 		Storage: Storage{
-			Endpoint:        r.str("S3_ENDPOINT", "http://localhost:9000"),
-			Region:          r.str("S3_REGION", "us-east-1"),
-			Bucket:          r.str("S3_BUCKET", "portfolio-media"),
-			AccessKeyID:     r.str("S3_ACCESS_KEY_ID", ""),
-			SecretAccessKey: r.str("S3_SECRET_ACCESS_KEY", ""),
-			UsePathStyle:    r.bool("S3_USE_PATH_STYLE", true),
-			PublicBaseURL:   r.str("S3_PUBLIC_BASE_URL", ""),
-			UploadMaxBytes:  r.int64("UPLOAD_MAX_BYTES", 10<<20),
+			Endpoint:         r.str("S3_ENDPOINT", "http://localhost:9000"),
+			Region:           r.str("S3_REGION", "us-east-1"),
+			Bucket:           r.str("S3_BUCKET", "portfolio-media"),
+			AccessKeyID:      r.str("S3_ACCESS_KEY_ID", ""),
+			SecretAccessKey:  r.str("S3_SECRET_ACCESS_KEY", ""),
+			UsePathStyle:     r.bool("S3_USE_PATH_STYLE", true),
+			PublicBaseURL:    r.str("S3_PUBLIC_BASE_URL", ""),
+			UploadMaxBytes:   r.int64("UPLOAD_MAX_BYTES", 10<<20),
+			AutoCreateBucket: r.bool("S3_AUTO_CREATE_BUCKET", !env.IsProduction()),
 			AllowedMIMETypes: r.list("UPLOAD_ALLOWED_MIME", []string{
-				"image/png", "image/jpeg", "image/webp", "image/avif", "application/pdf",
+				"image/png", "image/jpeg", "image/webp", "image/avif", "image/gif", "application/pdf",
 			}),
 		},
 		Email: Email{

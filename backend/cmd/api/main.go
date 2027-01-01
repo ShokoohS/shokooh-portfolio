@@ -6,20 +6,27 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 
+	"github.com/google/uuid"
+
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/api"
+	"github.com/shokoohs/shokooh-portfolio/backend/internal/blog"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/experience"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/identity"
+	"github.com/shokoohs/shokooh-portfolio/backend/internal/identity/transport/identityhttp"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/kernel"
+	"github.com/shokoohs/shokooh-portfolio/backend/internal/media"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/platform/cache"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/platform/config"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/platform/database"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/platform/httpx"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/platform/logger"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/platform/security"
+	"github.com/shokoohs/shokooh-portfolio/backend/internal/platform/storage"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/project"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/skill"
 )
@@ -153,6 +160,48 @@ func run() error {
 		Logger:        log,
 	})
 
+	objectStore, err := storage.NewS3(ctx, cfg.Storage, log)
+	if err != nil {
+		if !errors.Is(err, storage.ErrNotConfigured) {
+			return err
+		}
+		log.Warn("object storage is not configured; media uploads and the resume are unavailable")
+		objectStore = nil
+	}
+
+	principalOf := func(r *http.Request) *uuid.UUID {
+		principal, found := identityhttp.PrincipalFrom(r.Context())
+		if !found {
+			return nil
+		}
+		return &principal.UserID
+	}
+
+	var mediaModule *media.Module
+	if objectStore != nil {
+		mediaModule = media.New(media.Dependencies{
+			Pool:          pool,
+			Store:         objectStore,
+			Config:        cfg.Storage,
+			DefaultLocale: defaultLocale,
+			PrincipalOf:   principalOf,
+			Logger:        log,
+		})
+		health.Optional("object-storage", pingFunc(mediaModule.Ping))
+		log.Info("object storage connected",
+			slog.String("endpoint", cfg.Storage.Endpoint),
+			slog.String("bucket", cfg.Storage.Bucket))
+	}
+
+	blogModule := blog.New(blog.Dependencies{
+		Pool:          pool,
+		Cache:         redis,
+		DefaultLocale: defaultLocale,
+		ActorOf:       principalOf,
+		Logger:        log,
+	})
+	go blogModule.RunScheduler(ctx)
+
 	publicCategories, publicTechnologies := projectModule.PublicTaxonomyRoutes()
 
 	router := api.NewRouter(api.Dependencies{
@@ -175,8 +224,27 @@ func run() error {
 			AdminExperiences:     experienceModule.AdminRoutes(),
 			AdminSkillCategories: skillModule.AdminCategoryRoutes(),
 			AdminSkills:          skillModule.AdminSkillRoutes(),
+			AdminMedia:           optionalRoutes(mediaModule != nil, func() http.Handler { return mediaModule.AdminRoutes() }),
+			AdminResume:          optionalRoutes(mediaModule != nil, func() http.Handler { return mediaModule.AdminResumeRoutes() }),
+			PublicResume:         optionalRoutes(mediaModule != nil, func() http.Handler { return mediaModule.PublicResumeRoutes() }),
+			PublicBlog:           blogModule.PublicRoutes(),
+			PublicMedia:          optionalRoutes(mediaModule != nil, func() http.Handler { return mediaModule.PublicMediaRoutes() }),
+			AdminPosts:           blogModule.AdminPostRoutes(),
+			AdminBlogCategories:  blogModule.AdminCategoryRoutes(),
+			AdminBlogTags:        blogModule.AdminTagRoutes(),
 		},
 	})
 
 	return httpx.NewServer(cfg.HTTP, router, log).Run(ctx)
+}
+
+type pingFunc func(ctx context.Context) error
+
+func (p pingFunc) Ping(ctx context.Context) error { return p(ctx) }
+
+func optionalRoutes(present bool, build func() http.Handler) http.Handler {
+	if !present {
+		return nil
+	}
+	return build()
 }

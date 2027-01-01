@@ -69,7 +69,7 @@ INSERT INTO projects (
     id, category_id, is_featured, display_order,
     repository_url, live_demo_url, started_on, ended_on
 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, category_id, is_featured, display_order, repository_url, live_demo_url, started_on, ended_on, created_at, updated_at
+RETURNING id, category_id, is_featured, display_order, repository_url, live_demo_url, started_on, ended_on, created_at, updated_at, cover_media_id
 `
 
 type CreateProjectParams struct {
@@ -106,6 +106,7 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 		&i.EndedOn,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CoverMediaID,
 	)
 	return i, err
 }
@@ -166,7 +167,7 @@ func (q *Queries) DeleteSectionsForTranslation(ctx context.Context, translationI
 }
 
 const getProjectByID = `-- name: GetProjectByID :one
-SELECT id, category_id, is_featured, display_order, repository_url, live_demo_url, started_on, ended_on, created_at, updated_at FROM projects WHERE id = $1
+SELECT id, category_id, is_featured, display_order, repository_url, live_demo_url, started_on, ended_on, created_at, updated_at, cover_media_id FROM projects WHERE id = $1
 `
 
 func (q *Queries) GetProjectByID(ctx context.Context, id uuid.UUID) (Project, error) {
@@ -183,6 +184,7 @@ func (q *Queries) GetProjectByID(ctx context.Context, id uuid.UUID) (Project, er
 		&i.EndedOn,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CoverMediaID,
 	)
 	return i, err
 }
@@ -341,15 +343,28 @@ type ListProjectsForAdminParams struct {
 	PageOffset int32
 }
 
-func (q *Queries) ListProjectsForAdmin(ctx context.Context, arg ListProjectsForAdminParams) ([]Project, error) {
+type ListProjectsForAdminRow struct {
+	ID            uuid.UUID
+	CategoryID    *uuid.UUID
+	IsFeatured    bool
+	DisplayOrder  int32
+	RepositoryUrl *string
+	LiveDemoUrl   *string
+	StartedOn     *time.Time
+	EndedOn       *time.Time
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+func (q *Queries) ListProjectsForAdmin(ctx context.Context, arg ListProjectsForAdminParams) ([]ListProjectsForAdminRow, error) {
 	rows, err := q.db.Query(ctx, listProjectsForAdmin, arg.PageLimit, arg.PageOffset)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Project{}
+	items := []ListProjectsForAdminRow{}
 	for rows.Next() {
-		var i Project
+		var i ListProjectsForAdminRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.CategoryID,
@@ -714,7 +729,7 @@ SET category_id = $2,
     started_on = $7,
     ended_on = $8
 WHERE id = $1
-RETURNING id, category_id, is_featured, display_order, repository_url, live_demo_url, started_on, ended_on, created_at, updated_at
+RETURNING id, category_id, is_featured, display_order, repository_url, live_demo_url, started_on, ended_on, created_at, updated_at, cover_media_id
 `
 
 type UpdateProjectParams struct {
@@ -751,6 +766,7 @@ func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (P
 		&i.EndedOn,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CoverMediaID,
 	)
 	return i, err
 }

@@ -1,0 +1,14 @@
+{
+  "identities": [
+    {
+      "name": "portfolio",
+      "credentials": [
+        {
+          "accessKey": "portfolio-local-access-key",
+          "secretKey": "portfolio-local-secret-key"
+        }
+      ],
+      "actions": ["Read", "Write", "List", "Tagging", "Admin"]
+    }
+  ]
+}

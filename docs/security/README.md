@@ -126,6 +126,53 @@ rather than in a code comment:
   enforced at startup in production, and an integration test asserts `HttpOnly` and
   `SameSite=Strict` on the real response.
 
+## Rich text: rendered, not sanitised
+
+The blog stores Tiptap JSON and renders the HTML **server-side**. The API never accepts HTML from a
+client, so there is no attacker-supplied markup to sanitise in the first place.
+
+This is deliberately stronger than running a sanitiser over submitted HTML. A sanitiser is a
+deny-list exercise against an adversary who only has to find one tag or attribute you forgot. A
+renderer is an allow-list by construction: a node type the renderer does not implement produces no
+output at all.
+
+The renderer guarantees:
+
+| Concern | Behaviour |
+|---|---|
+| Text | Always HTML-escaped, including inside code blocks |
+| Unknown node types | Dropped; their text children are still rendered |
+| Link `href` | `http`, `https`, `mailto`, same-document `#`, or a root-relative path. Protocol-relative `//host` is refused |
+| Links | Always `rel="noopener noreferrer nofollow"` |
+| Image `src` | `http`, `https` or a root-relative path. `data:` and `javascript:` are refused |
+| Code block language | Must match `^[a-z0-9+#_-]{1,24}$`, otherwise the class is omitted |
+| Heading level | Clamped to `h2`–`h6`, so page structure keeps exactly one `h1` |
+| Document size | Rejected over 1 MiB |
+| Nesting depth | Rejected beyond 32 levels |
+
+Covered by tests including five dangerous URL schemes, attribute injection through the code-block
+language, protocol-relative links, and unknown nodes carrying event-handler attributes.
+
+## Uploads
+
+| Control | Behaviour |
+|---|---|
+| Type | Determined by **magic bytes**, never by the declared `Content-Type` or the file extension |
+| Declared type | If present it must match the sniffed type, otherwise the upload is refused |
+| Allow-list | `UPLOAD_ALLOWED_MIME`; anything else is refused even if it sniffs correctly |
+| SVG | **Not accepted.** An SVG is a script-capable document; accepting one is accepting stored XSS |
+| Size | Bounded twice: `MaxBytesReader` on the request and a limit reader on the file |
+| Filename | Never used as a path. Storage keys are `media/<2 hex>/<uuid>-<slug><ext>` |
+| Duplicates | Deduplicated by SHA-256 |
+| Serving | `Cache-Control: immutable`, `nosniff`, and `Content-Security-Policy: default-src 'none'; sandbox` so a stored file cannot execute in the site origin |
+
+A third `gosec` exclusion joins the two already documented above:
+
+- `internal/media/transport/mediahttp/handlers.go` — `G120` flags `ParseMultipartForm` as unbounded.
+  The request body is wrapped in `http.MaxBytesReader` on the line immediately before the call, and
+  the file itself is read through a limit reader, so the parse is bounded twice over. `gosec` cannot
+  see either.
+
 ## What is not implemented yet
 
 - Multi-administrator accounts and role management. The authorisation middleware already resolves

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	uuid "github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type AdminSession struct {
@@ -47,6 +48,79 @@ type AuditLog struct {
 	CreatedAt   time.Time
 }
 
+type BlogCategory struct {
+	ID           uuid.UUID
+	DisplayOrder int32
+	IsVisible    bool
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+type BlogCategoryTranslation struct {
+	CategoryID  uuid.UUID
+	Locale      string
+	Slug        string
+	Name        string
+	Description string
+}
+
+type BlogPost struct {
+	ID           uuid.UUID
+	CategoryID   *uuid.UUID
+	CoverMediaID *uuid.UUID
+	AuthorUserID *uuid.UUID
+	IsFeatured   bool
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+type BlogPostRevision struct {
+	ID            uuid.UUID
+	TranslationID uuid.UUID
+	Title         string
+	ContentJson   []byte
+	CreatedBy     *uuid.UUID
+	CreatedAt     time.Time
+}
+
+type BlogPostTag struct {
+	PostID uuid.UUID
+	TagID  uuid.UUID
+}
+
+type BlogPostTranslation struct {
+	ID             uuid.UUID
+	PostID         uuid.UUID
+	Locale         string
+	Slug           string
+	Title          string
+	Excerpt        string
+	ContentJson    []byte
+	ContentHtml    string
+	ReadingMinutes int32
+	WordCount      int32
+	SeoTitle       *string
+	SeoDescription *string
+	OgMediaID      *uuid.UUID
+	Status         string
+	ScheduledFor   *time.Time
+	PublishedAt    *time.Time
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+type BlogTag struct {
+	ID        uuid.UUID
+	Slug      string
+	CreatedAt time.Time
+}
+
+type BlogTagTranslation struct {
+	TagID  uuid.UUID
+	Locale string
+	Name   string
+}
+
 type Experience struct {
 	ID           uuid.UUID
 	CompanyName  string
@@ -83,6 +157,29 @@ type ExperienceTranslation struct {
 	Summary            string
 }
 
+type MediaAsset struct {
+	ID               uuid.UUID
+	Bucket           string
+	StorageKey       string
+	OriginalFilename string
+	MimeType         string
+	SizeBytes        int64
+	Width            pgtype.Int4
+	Height           pgtype.Int4
+	ChecksumSha256   []byte
+	Kind             string
+	UploadedBy       *uuid.UUID
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
+type MediaAssetTranslation struct {
+	MediaAssetID uuid.UUID
+	Locale       string
+	AltText      string
+	Caption      string
+}
+
 type Project struct {
 	ID            uuid.UUID
 	CategoryID    *uuid.UUID
@@ -94,6 +191,7 @@ type Project struct {
 	EndedOn       *time.Time
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	CoverMediaID  *uuid.UUID
 }
 
 type ProjectCaseStudySection struct {
@@ -118,6 +216,13 @@ type ProjectCategoryTranslation struct {
 	Locale      string
 	Name        string
 	Description *string
+}
+
+type ProjectMedium struct {
+	ProjectID    uuid.UUID
+	MediaAssetID uuid.UUID
+	Role         string
+	DisplayOrder int32
 }
 
 type ProjectRelatedProject struct {
@@ -145,6 +250,15 @@ type ProjectTranslation struct {
 	PublishedAt    *time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+}
+
+type ResumeFile struct {
+	ID           uuid.UUID
+	MediaAssetID uuid.UUID
+	Locale       string
+	Version      int32
+	IsCurrent    bool
+	CreatedAt    time.Time
 }
 
 type Skill struct {

@@ -33,7 +33,7 @@ type Querier interface {
 	InsertRelatedProject(ctx context.Context, arg InsertRelatedProjectParams) error
 	InsertSection(ctx context.Context, arg InsertSectionParams) error
 	ListProjectCategories(ctx context.Context, arg ListProjectCategoriesParams) ([]ListProjectCategoriesRow, error)
-	ListProjectsForAdmin(ctx context.Context, arg ListProjectsForAdminParams) ([]Project, error)
+	ListProjectsForAdmin(ctx context.Context, arg ListProjectsForAdminParams) ([]ListProjectsForAdminRow, error)
 	ListPublishedProjects(ctx context.Context, arg ListPublishedProjectsParams) ([]ListPublishedProjectsRow, error)
 	ListRelatedPublishedProjects(ctx context.Context, arg ListRelatedPublishedProjectsParams) ([]ListRelatedPublishedProjectsRow, error)
 	ListSectionsForTranslations(ctx context.Context, translationIds []uuid.UUID) ([]ListSectionsForTranslationsRow, error)

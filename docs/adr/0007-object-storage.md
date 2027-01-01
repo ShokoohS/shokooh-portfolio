@@ -1,63 +1,70 @@
-# ADR-0007: S3-compatible object storage with MinIO locally
+# ADR-0007: S3-compatible object storage
 
 Status: Accepted — 2027-01-01
+Amended: 2027-01-01 (local provider changed from MinIO to SeaweedFS; public delivery changed)
 
 ## Context
 
-The platform stores images, architecture diagrams, and the downloadable resume PDF. These are
-binary, occasionally large, served directly to browsers, and must survive a container restart.
-
-Local development must not require a cloud account or network access.
+The platform stores images, diagrams and a downloadable resume. Binary files do not belong in
+PostgreSQL, and the production target is unknown, so the application must not be coupled to one
+vendor.
 
 ## Decision
 
-An S3-compatible object store behind a narrow internal interface.
+Depend on the **S3 API**, not on a product. The application talks to `aws-sdk-go-v2` behind a
+`storage.Store` interface with six operations: put, get, delete, exists, signed URL and ping.
+Any S3-compatible service satisfies it, including AWS S3, Cloudflare R2, Backblaze B2, MinIO,
+Garage and SeaweedFS.
 
-- Binary bytes live in the object store. **Metadata lives in Postgres** (`media_assets`: bucket,
-  storage key, MIME type, size, dimensions, SHA-256 checksum, uploader, timestamps). Binaries are
-  never stored in the database.
-- The interface exposed to modules is deliberately small: `Put`, `Get`, `Delete`, `SignedURL`,
-  `Exists`. It is defined by the `media` module, not by the storage package, so the dependency
-  points inward.
-- Implementation uses the AWS SDK for Go v2 with a configurable endpoint and path-style addressing,
-  which works against MinIO, Cloudflare R2, Backblaze B2, Hetzner, and AWS itself.
-- Local development runs **MinIO** as a Compose service. No production credentials are required to
-  build or test.
-- Upload validation happens server-side before any write: extension allow-list, MIME sniffing of
-  the actual bytes (not the client-supplied `Content-Type`), a size ceiling
-  (`UPLOAD_MAX_BYTES`), and image decoding to obtain real dimensions. SVG uploads are sanitized
-  before storage.
-- Write order is object store first, then the Postgres row. A failed database insert leaves an
-  orphan object, which a periodic sweeper removes by comparing keys against `media_assets`. The
-  reverse order would leave a row pointing at nothing, which is visible to users; an orphan object
-  is not.
-- The resume is stored the same way, with `resume_files.is_current` flipped inside a transaction
-  so exactly one version per locale is current.
+File metadata lives in PostgreSQL (`media_assets`); only the bytes live in the object store.
 
-## Alternatives considered
+## Amendment: the local provider is SeaweedFS, not MinIO
 
-**Local filesystem volume.** Rejected: it ties the application to one node, complicates Kubernetes
-(a `ReadWriteMany` volume or a sticky pod), and has no story for CDN delivery or signed URLs.
+The original decision named MinIO for local development. **MinIO's images cannot be pulled in this
+environment.** `minio/minio` and `minio/mc` are denied on Docker Hub, the same images are denied on
+quay.io, and Bitnami's mirror moved behind a subscription during 2025. quay.io itself is reachable
+(other images pull from it), so this is specific to MinIO rather than a network restriction.
 
-**Binaries in PostgreSQL (`bytea` or large objects).** Rejected and explicitly forbidden by the
-specification: it inflates backups, pushes blob traffic through the connection pool, and makes the
-database the bottleneck for image delivery.
+Two alternatives were tested:
 
-**A managed provider SDK directly (Cloudinary, UploadThing).** Rejected: a paid external dependency
-and vendor lock-in for a capability MinIO provides locally at zero cost.
+- **Garage** pulls and is a genuine production S3 store, but its image is built from scratch and
+  carries no shell, so first-run cluster layout and key setup would need a separate init container
+  and a multi-step RPC dance.
+- **SeaweedFS** pulls, has a shell, and takes a static credentials file, so the whole local setup is
+  one service plus a four-line JSON file.
 
-**Presigned direct-to-storage uploads from the browser.** Deferred, not rejected. It removes upload
-bytes from the API, but it also moves validation to after the write, which needs a quarantine
-bucket and a promotion step. Not worth the complexity at current file sizes; revisit if uploads
-grow.
+SeaweedFS was chosen for local development on setup cost alone. Nothing in the application knows
+which one is running.
+
+The bucket is created by the application at startup when `S3_AUTO_CREATE_BUCKET=true`, which is the
+default outside production. That removes the init container entirely and works identically against
+every provider.
+
+## Amendment: media is served by the API by default
+
+The original plan pointed browsers at `S3_PUBLIC_BASE_URL` directly. In practice the bucket is not
+anonymously readable, so those URLs returned `403` — an image URL that does not load is a defect,
+not a configuration preference.
+
+Media is therefore served by `GET /api/v1/media/{id}` unless `S3_PUBLIC_BASE_URL` is set, in which
+case that URL is used verbatim. The streaming route sets `Cache-Control: immutable` for a year, an
+`ETag` carrying the content hash, `X-Content-Type-Options: nosniff`, and
+`Content-Security-Policy: default-src 'none'; sandbox` so a stored file can never execute in the
+site's origin.
+
+This keeps the bucket private by default, works with every provider, and leaves a single
+environment variable as the switch to a CDN later.
 
 ## Consequences
 
-- The same code path serves local MinIO and any production S3-compatible provider; only environment
-  variables change.
-- Public media is served from `S3_PUBLIC_BASE_URL`, which can be pointed at a CDN without code
-  changes. Private objects (unpublished drafts) are served through short-lived signed URLs.
-- Deleting a `media_assets` row does not immediately delete the object; deletion is soft, and the
-  sweeper reclaims storage after a grace period. This makes an accidental delete recoverable.
-- Object storage is a hard dependency for media upload, but not for serving already-published
-  pages, whose URLs are stored in Postgres.
+- Bytes flow through the API in the default configuration. At this traffic level that is
+  irrelevant, and the `immutable` cache header means a given asset is fetched once per client.
+- Storage keys are `media/<2 hex>/<uuid>-<slug><ext>`, derived from the identifier rather than the
+  upload name, so a hostile filename cannot traverse or collide.
+- Uploads are deduplicated by SHA-256: the same bytes uploaded twice return the existing asset
+  rather than storing a second copy.
+- Object storage is an **optional** dependency. If it is not configured the API still starts,
+  reports `object-storage` as absent in readiness, and serves everything except media and the
+  resume.
+- Production still needs a decision about which provider to use, and that decision changes four
+  environment variables and nothing else.

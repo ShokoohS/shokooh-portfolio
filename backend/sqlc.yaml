@@ -113,3 +113,29 @@ sql:
         emit_prepared_queries: false
         emit_interface: true
         emit_json_tags: false
+
+  - engine: postgresql
+    schema: "migrations/*.up.sql"
+    queries: "queries/media"
+    gen:
+      go:
+        package: mediadb
+        out: internal/media/adapters/postgres/mediadb
+        sql_package: pgx/v5
+        emit_empty_slices: true
+        emit_prepared_queries: false
+        emit_interface: true
+        emit_json_tags: false
+
+  - engine: postgresql
+    schema: "migrations/*.up.sql"
+    queries: "queries/blog"
+    gen:
+      go:
+        package: blogdb
+        out: internal/blog/adapters/postgres/blogdb
+        sql_package: pgx/v5
+        emit_empty_slices: true
+        emit_prepared_queries: false
+        emit_interface: true
+        emit_json_tags: false
