@@ -173,6 +173,51 @@ A third `gosec` exclusion joins the two already documented above:
   the file itself is read through a limit reader, so the parse is bounded twice over. `gosec` cannot
   see either.
 
+## Contact form
+
+| Control | Behaviour |
+|---|---|
+| Rate limit | Per client address, `RATE_LIMIT_CONTACT_PER_HOUR` per hour |
+| Honeypot | A `website` field that must stay empty |
+| Timing | Submissions completed in under three seconds are treated as automated |
+| Link flood | More than five links in the body is treated as automated |
+| Response | Automated submissions are stored as `spam` and answer **202**, exactly like a real one |
+
+The last row is the important one. Refusing a suspicious submission tells the author which check
+caught them; accepting it silently does not. Spam is never emailed.
+
+Delivery is decoupled from submission: the message is committed first and a worker sends the
+notification afterwards with exponential backoff, giving up after five attempts. A mail outage
+therefore loses a notification, never a message. The submitter is never told whether delivery
+succeeded, because that would leak the operator's mail configuration.
+
+Client addresses are stored as a 16-byte HMAC, never in the clear.
+
+## Analytics and privacy
+
+No cookies, no third-party script, no raw address.
+
+A visitor is identified by `HMAC(HMAC(ANALYTICS_SALT, today), client address + user agent)`,
+truncated to 16 bytes. Because the inner salt is the current date, **the same person produces a
+different identifier tomorrow**, so visits cannot be linked across days even by someone holding the
+database and the salt. The cost is that "returning visitors" is not a metric this system can report,
+which is the intended trade-off.
+
+Query strings and fragments are stripped from the recorded path before storage, so a link carrying a
+token or a campaign parameter does not leave that value in the analytics table.
+
+Traffic classified as automated is stored but excluded from every total, and `ANALYTICS_RETENTION_DAYS`
+rows are deleted by an hourly job after being rolled up into daily aggregates.
+
+## Outbound integrations
+
+The GitHub token is read server-side only and never reaches the browser. The integration is
+cached, and on failure serves the last successful response marked `stale`, or an empty list marked
+`degraded`. It cannot take the site down.
+
+Settings are an allow-list: an unknown key is rejected rather than stored, values are type-checked,
+and only keys on the public list are exposed by the public endpoint.
+
 ## What is not implemented yet
 
 - Multi-administrator accounts and role management. The authorisation middleware already resolves

@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: Shokooh Portfolio Platform API
-  version: 0.3.0
+  version: 0.5.0
   description: >
     Public content API and administrative API for the portfolio platform.
     Only endpoints that are implemented and covered by tests appear here;
@@ -28,6 +28,13 @@ tags:
   - name: experiences
   - name: skills
   - name: taxonomy
+  - name: blog
+  - name: media
+  - name: contact
+  - name: settings
+  - name: search
+  - name: analytics
+  - name: integrations
 
 security:
   - sessionCookie: []
@@ -651,7 +658,463 @@ paths:
         "204": { description: Deleted }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /api/v1/blog/posts:
+    get:
+      tags: [blog]
+      summary: List published posts for a locale
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Locale"
+        - name: category
+          in: query
+          schema: { type: string }
+        - name: tag
+          in: query
+          schema: { type: string }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: A page of post summaries
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/PostSummary" }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
+
+  /api/v1/blog/posts/{slug}:
+    get:
+      tags: [blog]
+      summary: Read one published post
+      description: >
+        `content_html` is rendered server-side from the stored Tiptap document.
+        The API never accepts HTML from a client.
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: "#/components/parameters/Locale"
+      responses:
+        "200":
+          description: The post
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/PostDetail" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/blog/categories:
+    get:
+      tags: [blog]
+      summary: List visible blog categories
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Locale"
+      responses:
+        "200":
+          description: Categories
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { type: object } }
+
+  /api/v1/blog/tags:
+    get:
+      tags: [blog]
+      summary: List blog tags
+      security: []
+      responses:
+        "200":
+          description: Tags
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { type: object } }
+
+  /api/v1/media/{id}:
+    get:
+      tags: [media]
+      summary: Stream a media file
+      description: >
+        Served by the API unless `S3_PUBLIC_BASE_URL` points at a bucket or CDN
+        readable without credentials. Responses carry an immutable cache header,
+        an ETag over the content hash, `nosniff`, and a sandboxing
+        Content-Security-Policy so a stored file cannot execute in this origin.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: The file
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "304": { description: Not modified }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/resume:
+    get:
+      tags: [media]
+      summary: Download the current resume for a locale
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Locale"
+      responses:
+        "200":
+          description: The resume
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/contact:
+    post:
+      tags: [contact]
+      summary: Submit a contact message
+      description: >
+        Answers 202 once the message is stored. Delivery happens afterwards and
+        its outcome is never reported to the submitter. `website` is a honeypot
+        and must stay empty; `seconds_on_form` rejects instant submissions. Both
+        checks mark the message as spam rather than refusing it, so an automated
+        client learns nothing.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, message]
+              properties:
+                name: { type: string, maxLength: 120 }
+                email: { type: string, format: email }
+                subject: { type: string, maxLength: 200 }
+                message: { type: string, minLength: 20, maxLength: 5000 }
+                locale: { type: string, enum: [en, fa] }
+                website: { type: string, description: Honeypot; must be empty }
+                seconds_on_form: { type: integer }
+      responses:
+        "202":
+          description: Stored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id: { type: string, format: uuid }
+                      status: { type: string }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /api/v1/settings/public:
+    get:
+      tags: [settings]
+      summary: Read the public site settings
+      security: []
+      responses:
+        "200":
+          description: Public settings keyed by name
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: object, additionalProperties: true }
+
+  /api/v1/search:
+    get:
+      tags: [search]
+      summary: Search published projects and posts
+      description: >
+        PostgreSQL full-text search over a normalised copy of the content, with
+        a trigram index as a fallback for partial matches. Persian has no
+        PostgreSQL dictionary, so text is normalised in Go before indexing:
+        Arabic and Persian letter forms are unified, the zero-width non-joiner,
+        diacritics and tatweel are removed, and Persian and Arabic-Indic digits
+        fold to ASCII. Exact and prefix matching are reliable; stemming is not
+        available for Persian.
+      security: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 2 }
+        - $ref: "#/components/parameters/Locale"
+        - name: type
+          in: query
+          schema: { type: string, enum: [project, post] }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 10 }
+      responses:
+        "200":
+          description: Matches
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/SearchResults" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
+  /api/v1/github/repositories:
+    get:
+      tags: [integrations]
+      summary: List public GitHub repositories
+      description: >
+        Cached. When GitHub is unreachable the last successful response is
+        served with `stale: true`; if nothing is cached an empty list is returned
+        with `degraded: true`. The endpoint never fails because of GitHub, and a
+        token is never exposed to the browser.
+      security: []
+      responses:
+        "200":
+          description: Repositories, possibly stale or degraded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/GitHubResponse" }
+
+  /api/v1/analytics/collect:
+    post:
+      tags: [analytics]
+      summary: Record a page view
+      description: >
+        Fire and forget. Visitors are identified by an HMAC of the client address
+        and user agent under a salt that rotates daily, so returning visitors
+        cannot be linked across days and no address is stored. Query strings and
+        fragments are stripped from the path. Always answers 202, including when
+        analytics are disabled.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path]
+              properties:
+                path: { type: string }
+                locale: { type: string, enum: [en, fa] }
+                referrer: { type: string }
+                entity_type: { type: string }
+                entity_slug: { type: string }
+      responses:
+        "202": { description: Accepted }
+
+  /api/v1/admin/messages:
+    get:
+      tags: [contact]
+      summary: List contact messages
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [unread, read, archived, spam] }
+        - name: q
+          in: query
+          schema: { type: string }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Messages
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/ContactMessage" }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/v1/admin/messages/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      tags: [contact]
+      summary: Read one message
+      responses:
+        "200":
+          description: The message
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/ContactMessage" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [contact]
+      summary: Change a message status
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [unread, read, archived, spam] }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/ContactMessage" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/admin/settings:
+    get:
+      tags: [settings]
+      summary: Read every setting
+      responses:
+        "200":
+          description: Settings
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { type: object } }
+    put:
+      tags: [settings]
+      summary: Update the given settings
+      description: >
+        Only the keys present in the body change. Unknown keys are rejected and
+        known keys are validated by type.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { type: object } }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
+  /api/v1/admin/analytics:
+    get:
+      tags: [analytics]
+      summary: Summarise traffic over a range
+      parameters:
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+        - name: top
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
+      responses:
+        "200":
+          description: The summary, excluding traffic classified as automated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/AnalyticsSummary" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
+  /api/v1/admin/media/upload:
+    post:
+      tags: [media]
+      summary: Upload a file
+      description: >
+        The content type is decided by inspecting the bytes, never by the declared
+        type or the extension, and a declared type that disagrees is refused.
+        Identical content is deduplicated by SHA-256.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                kind: { type: string, enum: [image, document, diagram] }
+      responses:
+        "201":
+          description: Stored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/MediaAsset" }
+        "413": { description: The upload exceeds the size limit }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
+  /api/v1/admin/resume:
+    get:
+      tags: [media]
+      summary: List resume versions
+      responses:
+        "200":
+          description: Versions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { type: object } }
+    post:
+      tags: [media]
+      summary: Publish an uploaded PDF as the current resume
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [media_id]
+              properties:
+                media_id: { type: string, format: uuid }
+                locale: { type: string, enum: [en, fa] }
+      responses:
+        "201":
+          description: Published
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: object }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
 components:
+
   securitySchemes:
     sessionCookie:
       type: apiKey
@@ -1146,3 +1609,154 @@ components:
               locale: { type: string, enum: [en, fa] }
               name: { type: string }
               description: { type: string }
+
+    PostSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        title: { type: string }
+        excerpt: { type: string }
+        is_featured: { type: boolean }
+        reading_minutes: { type: integer }
+        word_count: { type: integer }
+        published_at: { type: string, format: date-time }
+        category: { $ref: "#/components/schemas/CategoryRef" }
+        tags:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              slug: { type: string }
+              name: { type: string }
+
+    PostDetail:
+      allOf:
+        - $ref: "#/components/schemas/PostSummary"
+        - type: object
+          properties:
+            content_html: { type: string }
+            seo_title: { type: string }
+            seo_description: { type: string }
+            author_name: { type: string }
+            related:
+              type: array
+              items:
+                type: object
+                properties:
+                  slug: { type: string }
+                  title: { type: string }
+                  excerpt: { type: string }
+
+    MediaAsset:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        url: { type: string }
+        storage_key: { type: string }
+        original_filename: { type: string }
+        mime_type: { type: string }
+        size_bytes: { type: integer, format: int64 }
+        width: { type: integer }
+        height: { type: integer }
+        kind: { type: string, enum: [image, document, diagram] }
+        checksum_sha256: { type: string }
+        alt_text: { type: object, additionalProperties: { type: string } }
+        caption: { type: object, additionalProperties: { type: string } }
+        created_at: { type: string, format: date-time }
+
+    ContactMessage:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string, format: email }
+        subject: { type: string }
+        body: { type: string }
+        locale: { type: string, enum: [en, fa] }
+        status: { type: string, enum: [unread, read, archived, spam] }
+        notification_status: { type: string, enum: [pending, sent, failed, skipped] }
+        notification_attempts: { type: integer }
+        notification_last_error: { type: string }
+        created_at: { type: string, format: date-time }
+        read_at: { type: string, format: date-time }
+
+    SearchResults:
+      type: object
+      properties:
+        query: { type: string }
+        locale: { type: string, enum: [en, fa] }
+        total: { type: integer }
+        projects:
+          type: array
+          items: { $ref: "#/components/schemas/SearchHit" }
+        posts:
+          type: array
+          items: { $ref: "#/components/schemas/SearchHit" }
+
+    SearchHit:
+      type: object
+      properties:
+        type: { type: string, enum: [project, post] }
+        slug: { type: string }
+        title: { type: string }
+        summary: { type: string }
+        reading_minutes: { type: integer }
+        score: { type: number }
+
+    GitHubResponse:
+      type: object
+      properties:
+        fetched_at: { type: string, format: date-time }
+        stale: { type: boolean }
+        degraded: { type: boolean }
+        repositories:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              full_name: { type: string }
+              description: { type: string }
+              url: { type: string }
+              homepage: { type: string }
+              language: { type: string }
+              stars: { type: integer }
+              forks: { type: integer }
+              topics: { type: array, items: { type: string } }
+              is_fork: { type: boolean }
+              is_archived: { type: boolean }
+              pushed_at: { type: string, format: date-time }
+
+    AnalyticsSummary:
+      type: object
+      properties:
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        views: { type: integer, format: int64 }
+        visitors: { type: integer, format: int64 }
+        top_paths:
+          type: array
+          items:
+            type: object
+            properties:
+              path: { type: string }
+              locale: { type: string }
+              views: { type: integer, format: int64 }
+              visitors: { type: integer, format: int64 }
+        by_day:
+          type: array
+          items:
+            type: object
+            properties:
+              day: { type: string, format: date-time }
+              views: { type: integer, format: int64 }
+              visitors: { type: integer, format: int64 }
+        referrers:
+          type: array
+          items:
+            type: object
+            properties:
+              category: { type: string, enum: [direct, search, social, internal, other] }
+              views: { type: integer, format: int64 }

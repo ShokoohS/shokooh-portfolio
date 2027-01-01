@@ -7,27 +7,35 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"syscall"
 
 	"github.com/google/uuid"
 
+	"github.com/shokoohs/shokooh-portfolio/backend/internal/analytics"
+	analyticsapp "github.com/shokoohs/shokooh-portfolio/backend/internal/analytics/app"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/api"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/blog"
+	"github.com/shokoohs/shokooh-portfolio/backend/internal/contact"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/experience"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/identity"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/identity/transport/identityhttp"
+	"github.com/shokoohs/shokooh-portfolio/backend/internal/integration"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/kernel"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/media"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/platform/cache"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/platform/config"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/platform/database"
+	"github.com/shokoohs/shokooh-portfolio/backend/internal/platform/email"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/platform/httpx"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/platform/logger"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/platform/security"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/platform/storage"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/project"
+	"github.com/shokoohs/shokooh-portfolio/backend/internal/search"
+	"github.com/shokoohs/shokooh-portfolio/backend/internal/settings"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/skill"
 )
 
@@ -117,6 +125,8 @@ func run() error {
 		log.Warn("CSRF_SECRET is unset; generated an ephemeral secret for this process only")
 	}
 
+	limiter := security.NewLimiter(redis, log)
+
 	csrfGuard := httpx.NewCSRF(httpx.CSRFConfig{
 		Tokens:         csrfTokens,
 		CookieName:     cfg.Security.CSRFCookieName,
@@ -127,7 +137,7 @@ func run() error {
 	identityModule, err := identity.New(identity.Dependencies{
 		Pool:    pool,
 		Cache:   redis,
-		Limiter: security.NewLimiter(redis, log),
+		Limiter: limiter,
 		CSRF:    csrfGuard,
 		Config:  cfg.Security,
 		Logger:  log,
@@ -193,6 +203,50 @@ func run() error {
 			slog.String("bucket", cfg.Storage.Bucket))
 	}
 
+	contactModule := contact.New(contact.Dependencies{
+		Pool:          pool,
+		Sender:        email.NewSMTP(cfg.Email),
+		Limiter:       limiter,
+		PerHour:       cfg.Security.ContactPerHour,
+		IPHashSecret:  []byte(cfg.Security.CSRFSecret),
+		DefaultLocale: defaultLocale,
+		Logger:        log,
+	})
+	go contactModule.RunDeliveryWorker(ctx)
+
+	settingsModule := settings.New(settings.Dependencies{
+		Pool:    pool,
+		Cache:   redis,
+		ActorOf: principalOf,
+		Logger:  log,
+	})
+
+	searchModule := search.New(search.Dependencies{
+		Pool:          pool,
+		Cache:         redis,
+		DefaultLocale: defaultLocale,
+		Logger:        log,
+	})
+
+	integrationModule := integration.New(integration.Dependencies{
+		Config: cfg.GitHub,
+		Cache:  redis,
+		Logger: log,
+	})
+
+	analyticsModule := analytics.New(analytics.Dependencies{
+		Pool: pool,
+		Config: analyticsapp.Config{
+			Enabled:       cfg.Analytics.Enabled,
+			Salt:          []byte(cfg.Analytics.Salt),
+			RetentionDays: cfg.Analytics.RetentionDays,
+			PublicHost:    publicHost(cfg.App.PublicBaseURL),
+		},
+		DefaultLocale: defaultLocale,
+		Logger:        log,
+	})
+	go analyticsModule.RunMaintenance(ctx)
+
 	blogModule := blog.New(blog.Dependencies{
 		Pool:          pool,
 		Cache:         redis,
@@ -232,6 +286,14 @@ func run() error {
 			AdminPosts:           blogModule.AdminPostRoutes(),
 			AdminBlogCategories:  blogModule.AdminCategoryRoutes(),
 			AdminBlogTags:        blogModule.AdminTagRoutes(),
+			PublicContact:        contactModule.PublicRoutes(),
+			AdminMessages:        contactModule.AdminRoutes(),
+			PublicSettings:       settingsModule.PublicRoutes(),
+			AdminSettings:        settingsModule.AdminRoutes(),
+			PublicSearch:         searchModule.Routes(),
+			PublicGitHub:         integrationModule.Routes(),
+			PublicAnalytics:      analyticsModule.PublicRoutes(),
+			AdminAnalytics:       analyticsModule.AdminRoutes(),
 		},
 	})
 
@@ -247,4 +309,12 @@ func optionalRoutes(present bool, build func() http.Handler) http.Handler {
 		return nil
 	}
 	return build()
+}
+
+func publicHost(baseURL string) string {
+	parsed, err := url.Parse(baseURL)
+	if err != nil {
+		return ""
+	}
+	return parsed.Hostname()
 }

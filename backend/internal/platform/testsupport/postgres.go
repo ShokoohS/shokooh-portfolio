@@ -34,6 +34,9 @@ const (
 	mediaTables = "project_media, resume_files, media_asset_translations, media_assets"
 	blogTables  = "blog_post_tags, blog_post_revisions, blog_post_translations, blog_posts, " +
 		"blog_tag_translations, blog_tags, blog_category_translations, blog_categories"
+	contactTables   = "contact_messages"
+	settingsTables  = "site_settings"
+	analyticsTables = "analytics_daily, page_views"
 )
 
 type sharedDatabase struct {
@@ -60,6 +63,22 @@ func Media(t *testing.T) *pgxpool.Pool {
 
 func Blog(t *testing.T) *pgxpool.Pool {
 	return connect(t, blogTables)
+}
+
+func Contact(t *testing.T) *pgxpool.Pool {
+	return connect(t, contactTables)
+}
+
+func Settings(t *testing.T) *pgxpool.Pool {
+	return connect(t, settingsTables)
+}
+
+func Analytics(t *testing.T) *pgxpool.Pool {
+	return connect(t, analyticsTables)
+}
+
+func SearchContent(t *testing.T) *pgxpool.Pool {
+	return connect(t, blogTables+", "+contentTables)
 }
 
 func connect(t *testing.T, tables string) *pgxpool.Pool {

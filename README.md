@@ -6,7 +6,7 @@ frontend serving a public site and a content management system from a single ori
 
 English and Persian are first-class, including right-to-left layout.
 
-> **Project status: M4 complete — the backend manages bilingual projects, experience, skills, a rich-text blog, media uploads and the resume.**
+> **Project status: M5 complete — the backend is feature complete. Public site and admin interface are next.**
 > The architecture, domain model, database design, and API contract are settled and documented.
 > Application code is being built milestone by milestone. The table in
 > [Implementation status](#implementation-status) states exactly what exists today. Nothing in this
@@ -127,7 +127,7 @@ addresses and no cookies.
 | M2 | Identity: Argon2id, sessions, CSRF, rate limiting, audit log | **done** |
 | M3 | Projects, experience, skills modules | **done** |
 | M4 | Blog and media | **done** |
-| M5 | Contact, settings, search, GitHub integration, analytics | not started |
+| M5 | Contact, settings, search, GitHub integration, analytics | **done** |
 | M6 | Design system and internationalization | not started |
 | M7 | Public site | not started |
 | M8 | Admin CMS | not started |

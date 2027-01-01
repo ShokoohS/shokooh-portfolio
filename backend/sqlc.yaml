@@ -139,3 +139,55 @@ sql:
         emit_prepared_queries: false
         emit_interface: true
         emit_json_tags: false
+
+  - engine: postgresql
+    schema: "migrations/*.up.sql"
+    queries: "queries/contact"
+    gen:
+      go:
+        package: contactdb
+        out: internal/contact/adapters/postgres/contactdb
+        sql_package: pgx/v5
+        emit_empty_slices: true
+        emit_prepared_queries: false
+        emit_interface: true
+        emit_json_tags: false
+
+  - engine: postgresql
+    schema: "migrations/*.up.sql"
+    queries: "queries/settings"
+    gen:
+      go:
+        package: settingsdb
+        out: internal/settings/adapters/postgres/settingsdb
+        sql_package: pgx/v5
+        emit_empty_slices: true
+        emit_prepared_queries: false
+        emit_interface: true
+        emit_json_tags: false
+
+  - engine: postgresql
+    schema: "migrations/*.up.sql"
+    queries: "queries/search"
+    gen:
+      go:
+        package: searchdb
+        out: internal/search/adapters/postgres/searchdb
+        sql_package: pgx/v5
+        emit_empty_slices: true
+        emit_prepared_queries: false
+        emit_interface: true
+        emit_json_tags: false
+
+  - engine: postgresql
+    schema: "migrations/*.up.sql"
+    queries: "queries/analytics"
+    gen:
+      go:
+        package: analyticsdb
+        out: internal/analytics/adapters/postgres/analyticsdb
+        sql_package: pgx/v5
+        emit_empty_slices: true
+        emit_prepared_queries: false
+        emit_interface: true
+        emit_json_tags: false

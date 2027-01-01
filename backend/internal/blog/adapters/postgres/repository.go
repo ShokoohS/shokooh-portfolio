@@ -332,6 +332,12 @@ func (r *Repository) Save(ctx context.Context, post domain.Post, isNew bool, rev
 			Status:         translation.Status.String(),
 			ScheduledFor:   translation.ScheduledFor,
 			PublishedAt:    translation.PublishedAt,
+			SearchText: kernel.NormaliseForSearch(
+				translation.Title,
+				translation.Excerpt,
+				translation.Slug.String(),
+				translation.Document.PlainText(),
+			),
 		})
 		if err != nil {
 			return wrapUnique(err, "upsert post translation")

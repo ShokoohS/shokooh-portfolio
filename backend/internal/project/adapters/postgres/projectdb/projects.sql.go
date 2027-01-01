@@ -774,8 +774,8 @@ func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (P
 const upsertProjectTranslation = `-- name: UpsertProjectTranslation :one
 INSERT INTO project_translations (
     id, project_id, locale, slug, title, summary,
-    seo_title, seo_description, status, published_at
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+    seo_title, seo_description, status, published_at, search_text
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 ON CONFLICT (project_id, locale) DO UPDATE SET
     slug = EXCLUDED.slug,
     title = EXCLUDED.title,
@@ -783,8 +783,9 @@ ON CONFLICT (project_id, locale) DO UPDATE SET
     seo_title = EXCLUDED.seo_title,
     seo_description = EXCLUDED.seo_description,
     status = EXCLUDED.status,
-    published_at = EXCLUDED.published_at
-RETURNING id, project_id, locale, slug, title, summary, seo_title, seo_description, status, published_at, created_at, updated_at
+    published_at = EXCLUDED.published_at,
+    search_text = EXCLUDED.search_text
+RETURNING id, project_id, locale, slug, title, summary, seo_title, seo_description, status, published_at, created_at, updated_at, search_text, search_vector
 `
 
 type UpsertProjectTranslationParams struct {
@@ -798,6 +799,7 @@ type UpsertProjectTranslationParams struct {
 	SeoDescription *string
 	Status         string
 	PublishedAt    *time.Time
+	SearchText     string
 }
 
 func (q *Queries) UpsertProjectTranslation(ctx context.Context, arg UpsertProjectTranslationParams) (ProjectTranslation, error) {
@@ -812,6 +814,7 @@ func (q *Queries) UpsertProjectTranslation(ctx context.Context, arg UpsertProjec
 		arg.SeoDescription,
 		arg.Status,
 		arg.PublishedAt,
+		arg.SearchText,
 	)
 	var i ProjectTranslation
 	err := row.Scan(
@@ -827,6 +830,8 @@ func (q *Queries) UpsertProjectTranslation(ctx context.Context, arg UpsertProjec
 		&i.PublishedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SearchText,
+		&i.SearchVector,
 	)
 	return i, err
 }

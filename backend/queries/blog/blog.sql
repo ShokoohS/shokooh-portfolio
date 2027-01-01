@@ -185,8 +185,8 @@ DELETE FROM blog_posts WHERE id = $1;
 INSERT INTO blog_post_translations (
     id, post_id, locale, slug, title, excerpt, content_json, content_html,
     reading_minutes, word_count, seo_title, seo_description, og_media_id,
-    status, scheduled_for, published_at
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+    status, scheduled_for, published_at, search_text
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 ON CONFLICT (post_id, locale) DO UPDATE SET
     slug = EXCLUDED.slug,
     title = EXCLUDED.title,
@@ -200,7 +200,8 @@ ON CONFLICT (post_id, locale) DO UPDATE SET
     og_media_id = EXCLUDED.og_media_id,
     status = EXCLUDED.status,
     scheduled_for = EXCLUDED.scheduled_for,
-    published_at = EXCLUDED.published_at
+    published_at = EXCLUDED.published_at,
+    search_text = EXCLUDED.search_text
 RETURNING *;
 
 -- name: DeletePostTranslationsExcept :exec

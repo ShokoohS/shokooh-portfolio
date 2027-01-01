@@ -36,6 +36,14 @@ type AdminUser struct {
 	LastLoginAt  *time.Time
 }
 
+type AnalyticsDaily struct {
+	Day            time.Time
+	Path           string
+	Locale         string
+	Views          int32
+	UniqueVisitors int32
+}
+
 type AuditLog struct {
 	ID          uuid.UUID
 	ActorUserID *uuid.UUID
@@ -107,6 +115,8 @@ type BlogPostTranslation struct {
 	PublishedAt    *time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	SearchText     string
+	SearchVector   any
 }
 
 type BlogTag struct {
@@ -119,6 +129,26 @@ type BlogTagTranslation struct {
 	TagID  uuid.UUID
 	Locale string
 	Name   string
+}
+
+type ContactMessage struct {
+	ID                        uuid.UUID
+	Name                      string
+	Email                     string
+	Subject                   string
+	Body                      string
+	Locale                    string
+	Status                    string
+	IpHash                    []byte
+	UserAgent                 string
+	Referer                   string
+	NotificationStatus        string
+	NotificationAttempts      int32
+	NotificationLastError     *string
+	NotificationNextAttemptAt *time.Time
+	CreatedAt                 time.Time
+	ReadAt                    *time.Time
+	ArchivedAt                *time.Time
 }
 
 type Experience struct {
@@ -178,6 +208,19 @@ type MediaAssetTranslation struct {
 	Locale       string
 	AltText      string
 	Caption      string
+}
+
+type PageView struct {
+	ID               int64
+	OccurredAt       time.Time
+	Path             string
+	Locale           string
+	EntityType       *string
+	EntitySlug       *string
+	VisitorHash      []byte
+	ReferrerHost     *string
+	ReferrerCategory string
+	DeviceClass      string
 }
 
 type Project struct {
@@ -250,6 +293,8 @@ type ProjectTranslation struct {
 	PublishedAt    *time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	SearchText     string
+	SearchVector   any
 }
 
 type ResumeFile struct {
@@ -259,6 +304,13 @@ type ResumeFile struct {
 	Version      int32
 	IsCurrent    bool
 	CreatedAt    time.Time
+}
+
+type SiteSetting struct {
+	Key       string
+	Value     []byte
+	UpdatedAt time.Time
+	UpdatedBy *uuid.UUID
 }
 
 type Skill struct {

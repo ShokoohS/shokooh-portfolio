@@ -426,9 +426,11 @@ These are accepted trade-offs, documented rather than hidden.
 
 - **Persian full-text search has no stemming.** PostgreSQL ships no Persian dictionary. Text is
   normalised in Go (letter-form unification, diacritic and tatweel removal, ZWNJ handling,
-  digit folding) and indexed with the `simple` configuration, with a `pg_trgm` index for partial
-  matches. Exact and prefix matching are reliable; morphological matching is not.
-  See [ADR-0011](../adr/0011-postgres-fulltext-search.md).
+  digit folding) into a `search_text` column, from which a `tsvector` is generated with the
+  `simple` configuration; a `pg_trgm` index backs partial matches. Exact and prefix matching are
+  reliable and Arabic spellings find Persian content; morphological matching is not available.
+  Content is indexed on save, and migration 000007 backfills existing rows with an equivalent SQL
+  folding. See [ADR-0011](../adr/0011-postgres-fulltext-search.md).
 - **Analytics are deliberately coarse.** Visitors are identified by a daily-rotating salted hash,
   so returning visitors cannot be linked across days. This is a privacy choice, not an oversight.
 - **Single-node by design.** The application is a modular monolith with one PostgreSQL instance.

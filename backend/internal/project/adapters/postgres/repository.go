@@ -375,6 +375,7 @@ func (r *Repository) Save(ctx context.Context, project domain.Project, isNew boo
 			SeoDescription: translation.SEODescription,
 			Status:         translation.Status.String(),
 			PublishedAt:    translation.PublishedAt,
+			SearchText:     projectSearchText(translation),
 		})
 		if err != nil {
 			return wrapUnique(err, "upsert project translation")
@@ -449,6 +450,15 @@ func (r *Repository) SlugTakenByAnother(ctx context.Context, locale kernel.Local
 		return false, fmt.Errorf("check slug uniqueness: %w", err)
 	}
 	return taken, nil
+}
+
+func projectSearchText(translation *domain.Translation) string {
+	parts := make([]string, 0, 3+len(translation.Sections))
+	parts = append(parts, translation.Title, translation.Summary, translation.Slug.String())
+	for i := range translation.Sections {
+		parts = append(parts, translation.Sections[i].Body)
+	}
+	return kernel.NormaliseForSearch(parts...)
 }
 
 func toSummary(row projectdb.ListPublishedProjectsRow) app.ProjectSummary {

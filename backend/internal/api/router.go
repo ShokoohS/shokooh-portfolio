@@ -28,6 +28,11 @@ type ContentModules struct {
 	PublicResume       http.Handler
 	PublicBlog         http.Handler
 	PublicMedia        http.Handler
+	PublicContact      http.Handler
+	PublicSettings     http.Handler
+	PublicSearch       http.Handler
+	PublicGitHub       http.Handler
+	PublicAnalytics    http.Handler
 
 	AdminProjects        http.Handler
 	AdminTechnologies    http.Handler
@@ -40,6 +45,9 @@ type ContentModules struct {
 	AdminPosts           http.Handler
 	AdminBlogCategories  http.Handler
 	AdminBlogTags        http.Handler
+	AdminMessages        http.Handler
+	AdminSettings        http.Handler
+	AdminAnalytics       http.Handler
 }
 
 type Dependencies struct {
@@ -106,6 +114,11 @@ func mountPublic(v1 chi.Router, content ContentModules) {
 	mountIfPresent(v1, "/resume", content.PublicResume)
 	mountIfPresent(v1, "/blog", content.PublicBlog)
 	mountIfPresent(v1, "/media", content.PublicMedia)
+	mountIfPresent(v1, "/contact", content.PublicContact)
+	mountIfPresent(v1, "/settings", content.PublicSettings)
+	mountIfPresent(v1, "/search", content.PublicSearch)
+	mountIfPresent(v1, "/github", content.PublicGitHub)
+	mountIfPresent(v1, "/analytics", content.PublicAnalytics)
 }
 
 func mountAdmin(admin chi.Router, deps Dependencies) {
@@ -130,6 +143,9 @@ func mountAdmin(admin chi.Router, deps Dependencies) {
 		mountIfPresent(protected, "/blog/posts", deps.Content.AdminPosts)
 		mountIfPresent(protected, "/blog/categories", deps.Content.AdminBlogCategories)
 		mountIfPresent(protected, "/blog/tags", deps.Content.AdminBlogTags)
+		mountIfPresent(protected, "/messages", deps.Content.AdminMessages)
+		mountIfPresent(protected, "/settings", deps.Content.AdminSettings)
+		mountIfPresent(protected, "/analytics", deps.Content.AdminAnalytics)
 	})
 }
 

@@ -178,8 +178,8 @@ DELETE FROM projects WHERE id = $1;
 -- name: UpsertProjectTranslation :one
 INSERT INTO project_translations (
     id, project_id, locale, slug, title, summary,
-    seo_title, seo_description, status, published_at
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+    seo_title, seo_description, status, published_at, search_text
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 ON CONFLICT (project_id, locale) DO UPDATE SET
     slug = EXCLUDED.slug,
     title = EXCLUDED.title,
@@ -187,7 +187,8 @@ ON CONFLICT (project_id, locale) DO UPDATE SET
     seo_title = EXCLUDED.seo_title,
     seo_description = EXCLUDED.seo_description,
     status = EXCLUDED.status,
-    published_at = EXCLUDED.published_at
+    published_at = EXCLUDED.published_at,
+    search_text = EXCLUDED.search_text
 RETURNING *;
 
 -- name: DeleteProjectTranslationsExcept :exec

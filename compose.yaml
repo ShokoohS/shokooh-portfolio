@@ -90,6 +90,11 @@ services:
       REDIS_ENABLED: "true"
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
+      SMTP_FROM: ${SMTP_FROM:-no-reply@portfolio.local}
+      CONTACT_NOTIFY_TO: ${CONTACT_NOTIFY_TO:-owner@portfolio.local}
+      GITHUB_USERNAME: ${GITHUB_USERNAME:-ShokoohS}
+      ANALYTICS_ENABLED: "true"
+      ANALYTICS_SALT: ${ANALYTICS_SALT:-local-development-analytics-salt}
       CORS_ALLOWED_ORIGINS: http://localhost:3000
       TRUSTED_PROXIES: 172.16.0.0/12
       CSRF_SECRET: ${CSRF_SECRET:-local-development-csrf-secret-value}
