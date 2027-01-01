@@ -1,4 +1,136 @@
 # Security
 
-Planned. Written during the milestone that implements it; see the roadmap in
-[../architecture/overview.md](../architecture/overview.md).
+This document describes what is implemented today. It is updated as each milestone lands, and it
+does not describe planned work as though it exists.
+
+## Authentication
+
+Server-side opaque sessions. See [ADR-0005](../adr/0005-session-cookie-auth.md) for why, including
+why OpenID Connect is not used for a single-owner panel.
+
+| Property | Value |
+|---|---|
+| Password hashing | Argon2id, `t=3`, `m=64 MiB`, `p=2`, 16-byte random salt, 32-byte key |
+| Hash encoding | PHC string, so parameters travel with the hash |
+| Session token | 256 bits from `crypto/rand`, base64url |
+| Token at rest | SHA-256 of the token; the raw value is never stored |
+| Cookie | `HttpOnly`, `SameSite=Strict`, `Secure` in production, `Path=/` |
+| Idle expiry | 24 hours, extended on use |
+| Absolute expiry | 7 days, never extended |
+| Revocation | Immediate: a database update plus a cache eviction |
+
+Password parameters are stored with each hash, so raising them later does not invalidate existing
+passwords. On a successful login with an outdated hash, the password is transparently rehashed with
+the current parameters.
+
+**Login responses do not reveal whether an email address exists.** An unknown address and a wrong
+password return an identical 401 body. The unknown-address path runs a dummy Argon2id verification
+so that the two cases also take comparable time.
+
+## Password policy
+
+At least 12 characters, at most 256, not only whitespace, and drawn from at least two of letters,
+digits and symbols. Length is counted in runes, so Persian passwords are measured correctly.
+
+Changing a password revokes every session for that user, including the one that made the change.
+
+## CSRF
+
+Signed double-submit tokens. A random nonce is HMAC-SHA256 signed with `CSRF_SECRET` and issued as
+a readable `csrf` cookie; the client echoes it in `X-CSRF-Token`. Unsafe methods require all three
+of: the cookie present, the header present and equal to the cookie in constant time, and a valid
+signature.
+
+The signature is what makes this more than plain double-submit: an attacker who can write cookies
+for the site (for example from a compromised subdomain) still cannot produce a token that verifies.
+
+`Origin` and `Referer` are additionally checked against the allowed origin list when present.
+
+`SameSite=Strict` plus same-origin proxying of `/api/*` (ADR-0008) means CSRF is blocked twice over;
+the token is defence in depth rather than the only control.
+
+## Rate limiting
+
+Login is limited per client IP **and** per email address, so neither a single host nor a single
+account can be hammered. Counters live in Redis with a fixed window.
+
+When Redis is unavailable the limiter does **not** fail open: it falls back to an in-process
+counter. On a single instance that is equivalent protection; with several replicas it becomes
+per-replica. That trade-off is deliberate — failing closed would lock the owner out of their own
+site during a cache outage.
+
+A successful login clears both counters.
+
+## Client IP
+
+`X-Forwarded-For` is honoured **only** when the connecting peer is inside a `TRUSTED_PROXIES` range,
+and the chain is walked from the right to find the first address that is not itself a trusted proxy.
+`TRUSTED_PROXIES` is empty by default, which means the header is ignored entirely.
+
+`chi`'s `RealIP` middleware is deliberately not used: it trusts the leftmost `X-Forwarded-For` value
+unconditionally, which lets any caller forge an address and defeat per-IP rate limiting.
+
+## Audit log
+
+Sensitive actions are recorded in `audit_logs`: owner seeding, successful logins, failed logins,
+rate-limit rejections, logout and password changes.
+
+Entries store a **16-byte HMAC of the client IP**, never the address itself, so logs can be grouped
+by origin without retaining a personal identifier. Passwords and session tokens never reach the
+audit log.
+
+## Secrets and logging
+
+`slog` runs behind a replacing handler that redacts attributes named `password`, `password_hash`,
+`token`, `access_token`, `secret`, `authorization`, `cookie`, `set-cookie`, `csrf`, `dsn` and
+`database_url`.
+
+Production refuses to start without `CSRF_SECRET`, object storage credentials, an `https`
+`PUBLIC_BASE_URL` and `SESSION_COOKIE_SECURE=true`. Outside production an ephemeral `CSRF_SECRET`
+is generated per process and a warning is logged, so there is no committed development secret to
+leak into production by accident.
+
+There is no bootstrap credential anywhere in the code or images. The owner account is created by
+`cmd/seed-owner`, which reads `OWNER_EMAIL` and `OWNER_PASSWORD`, refuses to run if either is
+empty, and refuses to run if any administrator already exists.
+
+## Transport hardening
+
+Every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+`Referrer-Policy: strict-origin-when-cross-origin`, `Cross-Origin-Opener-Policy: same-origin`,
+`Cross-Origin-Resource-Policy: same-site` and a restrictive `Permissions-Policy`. Authentication
+responses add `Cache-Control: no-store`.
+
+Request bodies are capped at 1 MiB, must be `application/json`, reject unknown fields, and reject
+trailing content. Inbound `X-Request-Id` values are rejected unless they are short and alphanumeric,
+which prevents header injection through the echoed value.
+
+Errors use RFC 9457 `application/problem+json` and carry a trace id. Stack traces are never sent to
+clients; a recovered panic is logged server-side and returned as a generic 500.
+
+## Static analysis
+
+`golangci-lint` runs `gosec`, `errorlint`, `bodyclose`, `noctx`, `sqlclosecheck` and others, and
+must report zero issues. CI additionally runs CodeQL, Gitleaks, and Trivy against both the
+filesystem and the built image.
+
+Two `gosec` G124 findings are excluded by path rather than fixed, and the reasoning belongs here
+rather than in a code comment:
+
+- `internal/platform/httpx/csrf.go` — the CSRF cookie is intentionally **not** `HttpOnly`. A
+  double-submit token has to be readable by the client that echoes it into a header. It is still
+  `SameSite=Strict` and `Secure` in production, and it carries no authority on its own: the session
+  cookie is the credential.
+- `internal/identity/transport/identityhttp/handlers.go` — the session cookie sets `Secure` from
+  configuration rather than a literal, which `gosec` cannot prove. `SESSION_COOKIE_SECURE=true` is
+  enforced at startup in production, and an integration test asserts `HttpOnly` and
+  `SameSite=Strict` on the real response.
+
+## What is not implemented yet
+
+- Multi-administrator accounts and role management. The authorisation middleware already resolves
+  role to permission set, so adding roles is a data change rather than a rewrite, but today exactly
+  one role exists.
+- Object storage upload validation (M4).
+- Public endpoint rate limiting beyond login (M5).
+- Content Security Policy headers on the frontend (M6).

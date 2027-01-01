@@ -66,6 +66,10 @@ services:
       SMTP_PORT: "1025"
       CORS_ALLOWED_ORIGINS: http://localhost:3000
       TRUSTED_PROXIES: 172.16.0.0/12
+      CSRF_SECRET: ${CSRF_SECRET:-local-development-csrf-secret-value}
+      OWNER_EMAIL: ${OWNER_EMAIL:-}
+      OWNER_PASSWORD: ${OWNER_PASSWORD:-}
+      OWNER_DISPLAY_NAME: ${OWNER_DISPLAY_NAME:-Site Owner}
       PUBLIC_BASE_URL: http://localhost:3000
     ports:
       - "${API_PORT:-8080}:8080"

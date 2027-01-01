@@ -2,7 +2,10 @@ package httpx
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"log/slog"
+	"mime"
 	"net/http"
 	"strconv"
 )
@@ -46,3 +49,43 @@ func NoContent(w http.ResponseWriter) {
 }
 
 func itoa(v int) string { return strconv.Itoa(v) }
+
+const maxRequestBodyBytes = 1 << 20
+
+func DecodeJSON(w http.ResponseWriter, r *http.Request, target any) error {
+	if contentType := r.Header.Get("Content-Type"); contentType != "" {
+		media, _, err := mime.ParseMediaType(contentType)
+		if err != nil || media != "application/json" {
+			return errUnsupportedMediaType
+		}
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
+
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+
+	if err := decoder.Decode(target); err != nil {
+		return fmt.Errorf("%w: %s", errMalformedJSON, err.Error())
+	}
+	if decoder.More() {
+		return errTrailingContent
+	}
+	return nil
+}
+
+var (
+	errMalformedJSON        = errors.New("the request body is not valid JSON")
+	errTrailingContent      = errors.New("the request body contains more than one JSON value")
+	errUnsupportedMediaType = errors.New("the request body must be application/json")
+)
+
+func WriteDecodeError(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, errUnsupportedMediaType) {
+		p := NewProblem("unsupported-media-type", "Unsupported media type", http.StatusUnsupportedMediaType)
+		p.Detail = err.Error()
+		WriteProblem(w, r, p)
+		return
+	}
+	BadRequest(w, r, err.Error())
+}

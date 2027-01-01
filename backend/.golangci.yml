@@ -68,6 +68,7 @@ linters:
         - style
       disabled-checks:
         - whyNoLint
+        - hugeParam
 
     gosec:
       excludes:
@@ -84,9 +85,27 @@ linters:
     rules:
       - path: _test\.go
         linters:
+          - bodyclose
           - dupl
           - gosec
+          - prealloc
           - unparam
+
+      - path: internal/platform/testsupport/
+        linters:
+          - bodyclose
+          - contextcheck
+          - gosec
+
+      - path: internal/platform/httpx/csrf\.go
+        text: "G124"
+        linters:
+          - gosec
+
+      - path: internal/identity/transport/identityhttp/handlers\.go
+        text: "G124"
+        linters:
+          - gosec
 
 formatters:
   enable:

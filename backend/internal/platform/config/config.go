@@ -1,6 +1,8 @@
 package config
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/url"
@@ -173,7 +175,7 @@ func Load() (*Config, error) {
 			SessionAbsolute:   r.duration("SESSION_ABSOLUTE_TTL", 168*time.Hour),
 			SessionSecure:     r.bool("SESSION_COOKIE_SECURE", env.IsProduction()),
 			CSRFCookieName:    r.str("CSRF_COOKIE_NAME", "csrf"),
-			CSRFSecret:        r.str("CSRF_SECRET", ""),
+			CSRFSecret:        csrfSecret(r, env),
 			Argon2Time:        r.uint32("ARGON2_TIME", 3),
 			Argon2MemoryKiB:   r.uint32("ARGON2_MEMORY_KIB", 64*1024),
 			Argon2Parallelism: r.uint8("ARGON2_PARALLELISM", 2),
@@ -232,6 +234,22 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("invalid configuration: %w", errors.Join(r.errs...))
 	}
 	return cfg, nil
+}
+
+func csrfSecret(r *reader, env Environment) string {
+	if secret := r.str("CSRF_SECRET", ""); secret != "" {
+		return secret
+	}
+	if env.IsProduction() {
+		return ""
+	}
+
+	generated := make([]byte, 32)
+	if _, err := rand.Read(generated); err != nil {
+		r.errs = append(r.errs, fmt.Errorf("generate development CSRF secret: %w", err))
+		return ""
+	}
+	return base64.RawURLEncoding.EncodeToString(generated)
 }
 
 func postgresDSN(r *reader) string {

@@ -90,6 +90,35 @@ TypeScript runs in strict mode with `noUncheckedIndexedAccess`, `noUnusedLocals`
 A page that awaits a `fetch` in its own body fails the production build rather than silently
 opting the route out of prerendering.
 
+## Creating the owner account
+
+There is no default administrator. Create one explicitly, once:
+
+```bash
+docker compose run --rm \
+  -e OWNER_EMAIL=you@example.com \
+  -e OWNER_PASSWORD='a password of at least twelve characters' \
+  --entrypoint /app/seed-owner api
+```
+
+The command refuses to run if either variable is empty or if an administrator already exists.
+Outside Docker: `go run ./cmd/seed-owner` with the same variables set.
+
+> On Windows in Git Bash, prefix the command with `MSYS_NO_PATHCONV=1`, otherwise the shell rewrites
+> `/app/seed-owner` into a Windows path and the container fails to start.
+
+## Integration tests
+
+Repository and HTTP tests run against a real PostgreSQL instance, never a mock.
+
+- Locally, `go test ./...` starts a throwaway `postgres:17-alpine` container through Testcontainers
+  and applies the migrations to it. Docker must be running.
+- If `TEST_DATABASE_URL` or `DATABASE_URL` is set, that database is used instead and no container is
+  started. CI takes this path, reusing its service container.
+- Identity tables are truncated before each test, so tests do not leak state into one another.
+
+If no database can be reached, the affected tests skip with a reason rather than failing silently.
+
 ## Configuration
 
 Every setting is an environment variable; `.env.example` lists all of them with safe placeholders.

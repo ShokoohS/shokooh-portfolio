@@ -81,6 +81,20 @@ func (c *redisCache) Delete(ctx context.Context, keys ...string) {
 	}
 }
 
+func (c *redisCache) Increment(ctx context.Context, key string, ttl time.Duration) (int64, bool) {
+	full := c.key(key)
+
+	pipe := c.client.TxPipeline()
+	incr := pipe.Incr(ctx, full)
+	pipe.ExpireNX(ctx, full, ttl)
+
+	if _, err := pipe.Exec(ctx); err != nil {
+		c.degraded("increment", key, err)
+		return 0, false
+	}
+	return incr.Val(), true
+}
+
 func (c *redisCache) DeleteByPrefix(ctx context.Context, prefix string) {
 	pattern := c.key(prefix) + "*"
 

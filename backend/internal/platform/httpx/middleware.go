@@ -137,3 +137,5 @@ func NoStore(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
+
+func LoggerContextKey() any { return loggerKey }

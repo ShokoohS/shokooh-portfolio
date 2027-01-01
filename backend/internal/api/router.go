@@ -13,11 +13,16 @@ import (
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/platform/httpx"
 )
 
+type RouteMounter interface {
+	Routes() http.Handler
+}
+
 type Dependencies struct {
 	Config         *config.Config
 	Logger         *slog.Logger
 	Health         *httpx.Health
 	TrustedProxies *httpx.TrustedProxies
+	Identity       RouteMounter
 }
 
 func NewRouter(deps Dependencies) http.Handler {
@@ -50,6 +55,12 @@ func NewRouter(deps Dependencies) http.Handler {
 	r.Route("/api/v1", func(v1 chi.Router) {
 		v1.NotFound(httpx.NotFound)
 		v1.MethodNotAllowed(httpx.MethodNotAllowed)
+
+		if deps.Identity != nil {
+			v1.Route("/admin", func(admin chi.Router) {
+				admin.Mount("/auth", deps.Identity.Routes())
+			})
+		}
 	})
 
 	return r

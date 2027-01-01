@@ -2,6 +2,7 @@ package httpx
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 )
@@ -96,3 +97,5 @@ func Internal(w http.ResponseWriter, r *http.Request, err error) {
 	p.Detail = "The request could not be completed. Quote the traceId when reporting this."
 	WriteProblem(w, r, p)
 }
+
+var errInvalidOrigin = errors.New("the request origin is not allowed")

@@ -10,6 +10,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/go-chi/chi/v5"
+
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/platform/config"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/platform/httpx"
 )
@@ -222,4 +224,47 @@ func containsAny(haystack string, needles ...string) bool {
 		}
 	}
 	return false
+}
+
+type stubMounter struct{}
+
+func (stubMounter) Routes() http.Handler {
+	r := chi.NewRouter()
+	r.Post("/login", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusTeapot)
+	})
+	return r
+}
+
+func TestAdminRoutesAreMountedWhenIdentityIsSupplied(t *testing.T) {
+	t.Setenv("APP_ENV", "development")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatalf("loading test configuration failed: %v", err)
+	}
+
+	router := NewRouter(Dependencies{
+		Config:   cfg,
+		Logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Health:   httpx.NewHealth("test"),
+		Identity: stubMounter{},
+	})
+
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/admin/auth/login", http.NoBody))
+
+	if rec.Code != http.StatusTeapot {
+		t.Errorf("POST /api/v1/admin/auth/login = %d, want the mounted handler's 418", rec.Code)
+	}
+}
+
+func TestAdminRoutesAreAbsentWithoutIdentity(t *testing.T) {
+	router := newTestRouter(t, httpx.NewHealth("test"))
+
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/admin/auth/login", http.NoBody))
+
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("POST /api/v1/admin/auth/login without an identity module = %d, want 404", rec.Code)
+	}
 }

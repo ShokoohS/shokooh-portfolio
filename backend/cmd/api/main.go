@@ -11,11 +11,13 @@ import (
 	"syscall"
 
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/api"
+	"github.com/shokoohs/shokooh-portfolio/backend/internal/identity"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/platform/cache"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/platform/config"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/platform/database"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/platform/httpx"
 	"github.com/shokoohs/shokooh-portfolio/backend/internal/platform/logger"
+	"github.com/shokoohs/shokooh-portfolio/backend/internal/platform/security"
 )
 
 var version = "dev"
@@ -96,11 +98,37 @@ func run() error {
 		log.Info("no trusted proxies configured; client ip comes from the socket peer only")
 	}
 
+	csrfTokens, err := security.NewCSRFTokens(cfg.Security.CSRFSecret)
+	if err != nil {
+		return err
+	}
+	if os.Getenv("CSRF_SECRET") == "" {
+		log.Warn("CSRF_SECRET is unset; generated an ephemeral secret for this process only")
+	}
+
+	identityModule, err := identity.New(identity.Dependencies{
+		Pool:    pool,
+		Cache:   redis,
+		Limiter: security.NewLimiter(redis, log),
+		CSRF: httpx.NewCSRF(httpx.CSRFConfig{
+			Tokens:         csrfTokens,
+			CookieName:     cfg.Security.CSRFCookieName,
+			Secure:         cfg.Security.SessionSecure,
+			AllowedOrigins: cfg.Security.AllowedOrigins,
+		}),
+		Config: cfg.Security,
+		Logger: log,
+	})
+	if err != nil {
+		return err
+	}
+
 	router := api.NewRouter(api.Dependencies{
 		Config:         cfg,
 		Logger:         log,
 		Health:         health,
 		TrustedProxies: trustedProxies,
+		Identity:       identityModule,
 	})
 
 	return httpx.NewServer(cfg.HTTP, router, log).Run(ctx)
