@@ -1,4 +1,110 @@
 # Development
 
-Planned. Written during the milestone that implements it; see the roadmap in
-[../architecture/overview.md](../architecture/overview.md).
+## Prerequisites
+
+| Tool | Version used | Required for |
+|---|---|---|
+| Docker Desktop | 28.x with Compose v2 | the whole stack |
+| Go | 1.27 | working on the backend outside Docker |
+| Node.js | 22 | working on the frontend outside Docker |
+| `golangci-lint` | v2.16.0 | backend linting |
+| `golang-migrate` | v4 | optional; the backend embeds and applies its own migrations |
+| `sqlc` | v1.32.0 | regenerating database code from M3 onwards |
+
+Docker alone is enough to run everything.
+
+## Running the stack
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+| Service | URL | Notes |
+|---|---|---|
+| Frontend | http://localhost:3000 | Next.js, server-rendered |
+| API | http://localhost:8080 | Go, `chi` |
+| Readiness | http://localhost:8080/ready | `200` healthy or degraded, `503` unavailable |
+| Liveness | http://localhost:8080/live | `200` whenever the process is running |
+| PostgreSQL | localhost:5432 | credentials from `.env` |
+| Redis | localhost:6379 | optional; the API runs without it |
+| Mailpit | http://localhost:8025 | captures outbound mail in development |
+
+The browser never calls the API directly. `/api/*` requests to the frontend are proxied to the
+backend by a route handler at `frontend/src/app/api/[...path]/route.ts`, which reads
+`API_INTERNAL_URL` at request time and forwards cookies in both directions.
+
+> A Next.js `rewrites()` entry cannot be used for this. With `output: "standalone"`, rewrite
+> destinations are resolved during `next build` and written into the server bundle, so the
+> container would keep calling whatever address was set at build time. The route handler resolves
+> the address per request, which is what makes the same image runnable in Compose and Kubernetes.
+
+## Backend
+
+```bash
+cd backend
+
+go build ./...
+go vet ./...
+gofmt -l .                 # prints nothing when clean
+golangci-lint run ./...
+go test ./...
+go test -race ./...        # needs a C toolchain; see the note below
+```
+
+Migrations are embedded in the binary. They run automatically on startup unless
+`POSTGRES_MIGRATE_ON_START=false`, and can also be driven manually:
+
+```bash
+go run ./cmd/migrate up
+go run ./cmd/migrate down 1
+go run ./cmd/migrate version
+```
+
+`cmd/api -health-check` probes the local readiness endpoint and exits with a non-zero status when
+the service is not ready. The container health check uses it, because the runtime image is
+distroless and has no shell or `curl`.
+
+> **Race detector on Windows.** `go test -race` requires cgo and therefore a C compiler, which is
+> not part of a standard Go install on Windows. Running it locally fails with
+> `cgo: C compiler "gcc" not found`. CI runs the race detector on Linux, so the gate is enforced
+> there rather than skipped.
+
+## Frontend
+
+```bash
+cd frontend
+
+npm install
+npm run dev
+npm run typecheck
+npm run lint
+npm run format:check
+npm run build
+```
+
+TypeScript runs in strict mode with `noUncheckedIndexedAccess`, `noUnusedLocals`,
+`noUnusedParameters` and `verbatimModuleSyntax` enabled.
+
+`cacheComponents` is on, so any uncached data access must sit inside a `<Suspense>` boundary.
+A page that awaits a `fetch` in its own body fails the production build rather than silently
+opting the route out of prerendering.
+
+## Configuration
+
+Every setting is an environment variable; `.env.example` lists all of them with safe placeholders.
+Configuration is parsed and validated once at startup, and every invalid value is reported in a
+single error rather than one at a time. In production the process refuses to start without
+`CSRF_SECRET`, object storage credentials, an `https` public base URL and a secure session cookie.
+
+`TRUSTED_PROXIES` takes a comma-separated list of CIDR ranges or addresses. It is empty by default,
+which means `X-Forwarded-For` is ignored entirely and the client address is the socket peer. Set it
+only to the addresses of proxies you actually run, otherwise any caller can forge their own IP and
+defeat rate limiting.
+
+## Known gaps
+
+- **Object storage is not in the Compose stack yet.** MinIO's images cannot be pulled from Docker
+  Hub or quay.io from this environment (`pull access denied`), and Bitnami's mirror moved behind a
+  subscription in 2025. Garage is a verified, pullable S3-compatible substitute and will be wired
+  in during M4, when the media module first needs it. Nothing currently claims to store files.

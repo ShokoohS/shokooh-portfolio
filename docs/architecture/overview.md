@@ -10,7 +10,7 @@ decisions and their trade-offs are recorded as [ADRs](../adr/).
 
 ```
                     +--------------------------------------+
-  Browser --------->| Next.js 15 (App Router, TypeScript)  |
+  Browser --------->| Next.js 16 (App Router, TypeScript)  |
                     |  /[locale]/(public)  SSR + RSC       |
                     |  /[locale]/admin     client-heavy    |
                     |  /api/*  -> rewrite ----------------+|

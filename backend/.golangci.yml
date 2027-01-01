@@ -1,0 +1,98 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - contextcheck
+    - copyloopvar
+    - depguard
+    - dupl
+    - errorlint
+    - gocritic
+    - gosec
+    - misspell
+    - nilerr
+    - noctx
+    - nolintlint
+    - prealloc
+    - revive
+    - rowserrcheck
+    - sqlclosecheck
+    - unconvert
+    - unparam
+    - wastedassign
+    - whitespace
+
+  settings:
+    depguard:
+      rules:
+        domain-is-pure:
+          list-mode: lax
+          files:
+            - "**/internal/*/domain/**"
+          deny:
+            - pkg: github.com/jackc/pgx
+              desc: the domain layer must not depend on a database driver
+            - pkg: github.com/redis/go-redis
+              desc: the domain layer must not depend on a cache client
+            - pkg: github.com/go-chi/chi
+              desc: the domain layer must not depend on an HTTP router
+            - pkg: net/http
+              desc: the domain layer must not depend on transport concerns
+
+        platform-is-domain-free:
+          list-mode: lax
+          files:
+            - "**/internal/platform/**"
+          deny:
+            - pkg: github.com/shokoohs/shokooh-portfolio/backend/internal/identity
+              desc: platform packages must not depend on business modules
+            - pkg: github.com/shokoohs/shokooh-portfolio/backend/internal/project
+              desc: platform packages must not depend on business modules
+            - pkg: github.com/shokoohs/shokooh-portfolio/backend/internal/blog
+              desc: platform packages must not depend on business modules
+            - pkg: github.com/shokoohs/shokooh-portfolio/backend/internal/media
+              desc: platform packages must not depend on business modules
+
+    errcheck:
+      check-type-assertions: true
+
+    gocritic:
+      enabled-tags:
+        - diagnostic
+        - performance
+        - style
+      disabled-checks:
+        - whyNoLint
+
+    gosec:
+      excludes:
+        - G104
+
+    revive:
+      rules:
+        - name: package-comments
+          disabled: true
+        - name: exported
+          disabled: true
+
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - dupl
+          - gosec
+          - unparam
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/shokoohs/shokooh-portfolio

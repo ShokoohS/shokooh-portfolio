@@ -6,7 +6,7 @@ frontend serving a public site and a content management system from a single ori
 
 English and Persian are first-class, including right-to-left layout.
 
-> **Project status: M0 — foundation in progress.**
+> **Project status: M1 complete — the stack builds, runs and is verified end to end.**
 > The architecture, domain model, database design, and API contract are settled and documented.
 > Application code is being built milestone by milestone. The table in
 > [Implementation status](#implementation-status) states exactly what exists today. Nothing in this
@@ -31,7 +31,7 @@ production experience.
 
 ```
                     +--------------------------------------+
-  Browser --------->| Next.js 15 (App Router, TypeScript)  |
+  Browser --------->| Next.js 16 (App Router, TypeScript)  |
                     |  /[locale]/(public)   RSC + SSR      |
                     |  /[locale]/admin      CMS            |
                     |  /api/*  -> rewrite ----------------+|
@@ -122,8 +122,8 @@ addresses and no cookies.
 
 | Milestone | Scope | State |
 |---|---|---|
-| M0 | Architecture, domain model, schema design, API contract, ADRs, repository skeleton | **in progress** |
-| M1 | Backend foundation, config, database, migrations, Redis, logging, probes, Compose, CI | not started |
+| M0 | Architecture, domain model, schema design, API contract, ADRs, repository skeleton | **done** |
+| M1 | Backend foundation, config, database, migrations, Redis, logging, probes, Compose, CI | **done** |
 | M2 | Identity: Argon2id, sessions, CSRF, rate limiting, audit log | not started |
 | M3 | Projects, experience, skills modules | not started |
 | M4 | Blog and media | not started |
